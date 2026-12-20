@@ -263,6 +263,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "codex-adapter"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -398,9 +407,20 @@ name = "enhance-native"
 version = "0.1.0"
 dependencies = [
  "enhance-engine",
+ "enhance-scheduler",
+ "nsh-core",
+ "serde_json",
+]
+
+[[package]]
+name = "enhance-scheduler"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "codex-adapter",
+ "enhance-engine",
  "enhance-storage",
  "longbridge-adapter",
- "nsh-core",
  "serde_json",
  "tokio",
 ]

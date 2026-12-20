@@ -3,19 +3,9 @@ import { Window } from "nsh/desktop";
 import { PerformanceChart, Workspace } from "enhance-native";
 import { amount, overview, performance, connection, instant, flowLabel, type Health, type Overview } from "./ui/model";
 
-function Action(props: {label: string; active?: boolean; run: () => void}) {
-  return <View role="button" onPress={() => props.run()}
-    class={props.active ? "rounded-lg bg-[#dff4ed] px-3 py-2" : "rounded-lg px-3 py-2 hover:bg-[#edf2f4]"}>
-    <Text class={props.active ? "text-sm font-semibold text-[#006356]" : "text-sm text-[#42576a]"}>{props.label}</Text>
-  </View>;
-}
-
-function Row(props: {label: string; value: string}) {
-  return <View class="flex-row justify-between items-center gap-3 py-2">
-    <Text class="text-sm text-[#667987]">{props.label}</Text>
-    <Text class="text-sm font-semibold text-[#17374a]">{props.value}</Text>
-  </View>;
-}
+import { Action, Row } from "./ui/controls";
+import { Risk } from "./ui/risk";
+import { Options } from "./ui/options";
 
 function App() {
   const page = signal("今日简报");
@@ -80,7 +70,7 @@ function App() {
     <View class="flex-1 flex-row">
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
-        {["今日简报","我的持仓","资金流水","市场与自选","连接与备份"].map(label =>
+        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
         <View class="flex-1" />
         <If when={health().count > 0}>
@@ -94,7 +84,7 @@ function App() {
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
             <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
           </View>
-          <If when={page() !== "连接与备份" && page() !== "市场与自选"}>
+          <If when={page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合"}>
           <View class="flex-row items-center gap-1">
             <Action label="上次查看" run={() => preset(-1)} active={!custom() && a() === data().visit}/>
             <If when={data().close != null}><Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/></If>
@@ -149,7 +139,7 @@ function App() {
               <View class="flex-row justify-between">
                 <View class="gap-1">
                   <Text class="text-sm text-[#637885]">资产变化 · {snap().currency}</Text>
-                  <Text class="text-3xl font-semibold text-[#102f3c]">{amount(report()?.change,true)}</Text>
+                  <Text class="text-3xl font-semibold text-[#102f3c]">{amount(a()===b() ? null : data().change,true)}</Text>
                 </View>
                 <View class="gap-1">
                   <Text class="text-sm text-[#637885]">投资收益</Text>
@@ -187,6 +177,10 @@ function App() {
               <Row label="总成本" value={amount(p.basis)}/>
               <Row label="浮动盈亏" value={amount(p.basis == null || p.value == null ? null : p.value - p.basis,true)}/>
             </View>)}
+          </If>
+          <If when={page() === "风险中心"}><Risk data={data()}/></If>
+          <If when={page() === "期权组合"}>
+            <Options snapshot={snap()} date={dates()[b()]} connected={local()}/>
           </If>
           <If when={page() === "资金流水"}>
             <View class="rounded-xl bg-white p-5">

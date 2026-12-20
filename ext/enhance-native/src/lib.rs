@@ -4,7 +4,10 @@ use nsh_core::prelude::*;
 
 #[native_module("enhance-native")]
 fn native(registry: &mut Registry) {
-    registry.class::<Workspace>().module::<Desk>().register::<PerformanceChart>();
+    registry
+        .class::<Workspace>()
+        .module::<Desk>()
+        .register::<PerformanceChart>().register::<PayoffChart>();
 }
 
 /// Local desktop data source.
@@ -13,9 +16,25 @@ pub struct Desk;
 
 #[module]
 impl Desk {
+    /// Reprice selected spot holdings, retaining explicit coverage.
+    pub fn stress(positions:String,symbol:String,shock:f64)->String{
+        let Ok(items)=serde_json::from_str::<Vec<enhance_engine::ledger::Holding>>(&positions) else{return "null".into();};
+        let target=(!symbol.is_empty()).then_some(symbol.as_str());
+        serde_json::to_string(&enhance_engine::risk::shock(&items,target,shock)).unwrap_or_default()
+    }
+
+    /// Calculate expiry scenarios from explicit local terms.
+    pub fn payoff(raw:String)->String{
+        use enhance_engine::options::{Book,Problem};
+        let result=serde_json::from_str::<Book>(&raw).map_err(|_|Problem::MissingTerms).and_then(|b|b.analyze());
+        serde_json::to_string(&result).unwrap_or_default()
+    }
+
     /// Inclusive range of stored frames, or a preset when the index is negative.
     pub fn overview(start: i32, end: i32) -> String {
-        select(&demo::history(),start,end).unwrap_or_default().to_string()
+        select(&demo::history(), start, end)
+            .unwrap_or_default()
+            .to_string()
     }
 }
 
@@ -28,21 +47,31 @@ pub struct Workspace {
 #[class]
 impl Workspace {
     /// Start read-only background probes.
-    pub fn new() -> Self {Self{inner:Desktop::launch()}}
+    pub fn new() -> Self {
+        Self {
+            inner: Desktop::launch(),
+        }
+    }
 
     /// Poll connection health and market updates.
-    pub fn status(&self) -> String {self.inner.status().to_string()}
+    pub fn status(&self) -> String {
+        self.inner.status().to_string()
+    }
 
     /// Read a local snapshot range. This never substitutes synthetic records.
-    pub fn overview(&self,from:i32,to:i32)->String{
-        self.inner.view(from,to).unwrap_or_default().to_string()
+    pub fn overview(&self, from: i32, to: i32) -> String {
+        self.inner.view(from, to).unwrap_or_default().to_string()
     }
 
     /// Request a fresh sync.
-    pub fn refresh(&self){self.inner.refresh()}
+    pub fn refresh(&self) {
+        self.inner.refresh()
+    }
 
     /// Create a timestamped, encrypted copy in the application data directory.
-    pub fn backup(&self){self.inner.backup()}
+    pub fn backup(&self) {
+        self.inner.backup()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Props)]
@@ -117,4 +146,34 @@ pub fn PerformanceChart(props: PerformanceChartProps) -> impl IntoElement {
     })
     .h(px(166.))
     .on_layout(move |frame: &Bounds<Points>| area.set((frame.size.width.0, frame.size.height.0)))
+}
+
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PayoffChartProps {
+    /// Local pairs of underlying price and profit or loss.
+    pub points: Prop<SharedString>,
+}
+
+/// Draw a piecewise expiry curve with a zero line and proportional strike spacing.
+#[component]
+pub fn PayoffChart(props:PayoffChartProps)->impl IntoElement{
+    let size=signal((0_f32,0_f32));
+    canvas(move||{
+        let (w,h)=size.get();
+        let mut p=Painter::new();
+        let Ok(points)=serde_json::from_str::<Vec<[f32;2]>>(&props.points.get()) else{return p;};
+        let Some([right,_])=points.last() else{return p;};
+        if *right<=0.||w<10.||h<20.{return p;}
+        let low=points.iter().map(|v|v[1]).fold(0.,f32::min);
+        let high=points.iter().map(|v|v[1]).fold(0.,f32::max);
+        let x=|v|4.+v*(w-8.)/right;
+        let y=|v|8.+(high-v)*(h-16.)/(high-low).max(0.01);
+        p=p.begin_path().move_to(0.,y(0.)).line_to(w,y(0.)).stroke_color(rgb(0x90a6b4)).line_width(1.).stroke();
+        for line in points.windows(2) {
+            let [[a,b],[c,d]]=[line[0],line[1]];
+            let ink=if b+d>=0.{0x007969}else{0xc1473c};
+            p=p.begin_path().move_to(x(a),y(b)).line_to(x(c),y(d)).stroke_color(rgb(ink)).line_width(2.8).stroke();
+        }
+        p
+    }).h(px(165.)).on_layout(move|r:&Bounds<Points>|size.set((r.size.width.0,r.size.height.0)))
 }

@@ -21,6 +21,12 @@ export type Report = {
 export type Overview = {
   snapshot: { currency: string; net: number; cash: number; buying_power: number | null; positions: Holding[] };
   report: Report | null;
+  change: number;
+  concentration: {gross:number; marked:number; total:number; hhi:number|null; weights: [string,number][]};
+  risk: {samples:number; volatility:number|null; beta:number|null; correlation:number|null; var95:number|null; cvar95:number|null} | null;
+  twr:number|null;
+  mwr:number|null;
+  drawdown:number|null;
   largest: number | null;
   curves: number[][] | null;
   dates: string[];

@@ -26,3 +26,13 @@ test("keeps private quotes separate and allows custom ranges", async () => {
   await app.press("连接与备份");
   expect(app.texts()).toContain("创建加密备份");
 });
+
+test("requires real terms before adding another option", async () => {
+  const app = await open("./App.tsx", {width: 1320, height: 1200});
+  await app.press("期权组合");
+  expect(app.texts()).toContain("买入看涨");
+  expect(app.texts()).toContain("46.25");
+  await app.press("添加合约");
+  await app.press("计算到期损益");
+  expect(app.texts()).toContain("请补齐有效合约条款、价格和日期。");
+});

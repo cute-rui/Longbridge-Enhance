@@ -1,0 +1,143 @@
+import { signal, Text, View } from "nsh";
+import { Desk, PayoffChart } from "enhance-native";
+import { Action, Field, Row } from "./controls";
+import type { Holding, Overview } from "./model";
+
+type Leg = {
+  key: number; symbol: string; right: string; expiry: string; contracts: string;
+  strike: string; paid: string; multiplier: string; shares: string; cash: string; american: boolean;
+};
+type Expiry = {
+  date: string; days: number; premium: number; best: number | null; worst: number | null;
+  spot_result: number; breakevens: number[]; curve: number[][];
+  unreserved_cash: number; uncovered_shares: number;
+  assignments: { symbol: string; cash: number; shares: number; early: boolean; urgent: boolean }[];
+};
+type Analysis = { shape: string; conditional: boolean; expiries: Expiry[]; net: {delta: number} | null };
+
+const numeric = (v: string) => v.trim() && Number.isFinite(Number(v)) ? Number(v) : null;
+const fixed = (n: number) => n.toFixed(2);
+
+export function Options(props: {snapshot: Overview["snapshot"]; date: string; connected: boolean}) {
+  let next = 0;
+  const leg = (p?: Holding): Leg => ({
+    key: next++, symbol: p?.symbol ?? "", right: "Call", expiry: "", contracts: p?.units ?? "1",
+    strike: "", paid: "", multiplier: "", shares: "", cash: "0", american: true
+  });
+  const initial = props.snapshot.positions.filter(p => p.kind === "Option").map(p => leg(p));
+  const synthetic = !props.connected;
+  if (synthetic && initial[0]) Object.assign(initial[0], {
+    expiry: "2025-02-07", strike: "45", paid: "1.25", multiplier: "100", shares: "100"
+  });
+  const legs = signal(initial.length ? initial : [leg()]);
+  const underlying = signal(synthetic ? "DEMO.US" : "");
+  const price = signal(synthetic ? "44.60" : "");
+  const held = signal("0");
+  const cost = signal("0");
+  const reserve = signal("0");
+  const dividend = signal("");
+  const analysis = signal<Analysis | null>(null);
+  const error = signal("");
+  const edit = (id: number, patch: Partial<Leg>) => {
+    legs.update(old=>old.map(row=>row.key === id ? {...row,...patch} : row));
+    analysis.set(null);
+    error.set("");
+  };
+  const compute = (confirmed: boolean) => {
+    const result = JSON.parse(Desk.payoff(JSON.stringify({
+      underlying: underlying(), as_of: props.date, price: numeric(price()), held: numeric(held()),
+      stock_cost: numeric(cost()), reserved_cash: numeric(reserve()), ex_dividend: dividend() || null, confirmed,
+      legs: legs().map(row=>({
+        symbol: row.symbol, right: row.right, expiry: row.expiry, contracts: numeric(row.contracts),
+        strike: numeric(row.strike), paid: numeric(row.paid), multiplier: numeric(row.multiplier),
+        shares: numeric(row.shares), cash: numeric(row.cash), american: row.american
+      }))
+    })));
+    error.set(result.Err ?? "");
+    analysis.set(result.Ok ?? null);
+  };
+  const change = (set:(s:string)=>void, v:string) => {
+    set(v); analysis.set(null); error.set("");
+  };
+  if (synthetic) compute(false);
+  return <View class="gap-4">
+    <View class="rounded-xl p-5 bg-white gap-3">
+      <Text class="font-semibold text-[#102f3c]">到期情景 · {props.date}</Text>
+      <Text class="text-sm text-[#637885]">同一标的、一种币种。请核对方向与实际交割条款。卖出张数填负值，权利金按每单位填写。</Text>
+      <View class="flex-row gap-3">
+        <Field label="标的" value={underlying()} edit={v=>change(underlying.set,v)}/>
+        <Field label="情景价格" value={price()} edit={v=>change(price.set,v)}/>
+        <Field label="除息日（可选）" value={dividend()} edit={v=>change(dividend.set,v)}/>
+      </View>
+      <View class="flex-row gap-3">
+        <Field label="纳入正股数量" value={held()} edit={v=>change(held.set,v)}/>
+        <Field label="正股单位成本" value={cost()} edit={v=>change(cost.set,v)}/>
+        <Field label="已预留现金" value={reserve()} edit={v=>change(reserve.set,v)}/>
+      </View>
+    </View>
+    <Each of={legs()} key={row=>row.key}>
+      {(row,index)=><View class="rounded-xl bg-white p-5 gap-3">
+        <View class="flex-row items-center gap-2">
+          <Text class="font-semibold text-[#102f3c]">合约 {index()+1}</Text>
+          <Action label="看涨" active={row().right==="Call"} run={()=>edit(row().key,{right:"Call"})}/>
+          <Action label="看跌" active={row().right==="Put"} run={()=>edit(row().key,{right:"Put"})}/>
+          <Action label={row().american ? "美式" : "欧式"} active run={()=>edit(row().key,{american:!row().american})}/>
+          <If when={legs().length>1}>
+            <Action label="移除" run={()=>{
+              legs.update(all=>all.filter(l=>l.key!==row().key)); analysis.set(null); error.set("");
+            }}/>
+          </If>
+        </View>
+        <View class="flex-row gap-3">
+          <Field label="合约代码" value={row().symbol} edit={v=>edit(row().key,{symbol:v})}/>
+          <Field label="到期日 YYYY-MM-DD" value={row().expiry} edit={v=>edit(row().key,{expiry:v})}/>
+        </View>
+        <View class="flex-row gap-3">
+          <Field label="张数" value={row().contracts} edit={v=>edit(row().key,{contracts:v})}/>
+          <Field label="行权价" value={row().strike} edit={v=>edit(row().key,{strike:v})}/>
+          <Field label="权利金" value={row().paid} edit={v=>edit(row().key,{paid:v})}/>
+        </View>
+        <View class="flex-row gap-3">
+          <Field label="合约乘数" value={row().multiplier} edit={v=>edit(row().key,{multiplier:v})}/>
+          <Field label="每张交割股数" value={row().shares} edit={v=>edit(row().key,{shares:v})}/>
+          <Field label="每张交割现金" value={row().cash} edit={v=>edit(row().key,{cash:v})}/>
+        </View>
+      </View>}
+    </Each>
+    <View class="flex-row gap-2">
+      <Action label="添加合约" run={()=>{legs.update(all=>[...all,leg()]);analysis.set(null);error.set("");}}/>
+      <Action label="计算到期损益" active run={()=>compute(false)}/>
+    </View>
+    <If when={error()==="ConfirmGroup"}>
+      <Text class="text-sm text-[#98601f]">缺少可靠组合标识。请确认以上合约及正股属于同一标的和策略。</Text>
+      <Action label="确认组合并计算" active run={()=>compute(true)}/>
+    </If>
+    <If when={error()==="MissingTerms"}><Text>请补齐有效合约条款、价格和日期。</Text></If>
+    <If when={error()==="Expired"}><Text>存在已过期合约，请选择更早的账户快照。</Text></If>
+    <If when={analysis()}>{result=><View class="gap-3">
+      <Text class="text-lg font-semibold text-[#102f3c]">{result().shape}</Text>
+      <Text class="text-sm text-[#637885]">{result().net ? "净 Delta " + result().net?.delta : "Greeks 覆盖不足，未计算净 Delta"}</Text>
+      <If when={result().conditional}><Text>各到期日独立计算，不含正股及其他日期的合约价值。预留现金不得重复使用。</Text></If>
+      {result().expiries.map(e=><View class="rounded-xl bg-white p-5 gap-1">
+        <Text class="font-semibold text-[#102f3c]">{e.date} · 剩余 {e.days} 天</Text>
+        <PayoffChart points={JSON.stringify(e.curve)}/>
+        <View class="flex-row justify-between">
+          <Text class="text-xs text-[#637885]">0</Text>
+          <Text class="text-xs text-[#637885]">到期标的价格</Text>
+          <Text class="text-xs text-[#637885]">{fixed(e.curve[e.curve.length-1][0])}</Text>
+        </View>
+        <Row label="情景损益" value={fixed(e.spot_result)}/>
+        <Row label="净收权利金" value={fixed(e.premium)}/>
+        <Row label="盈亏平衡点" value={e.breakevens.map(fixed).join("  /  ") || "无"}/>
+        <Row label="最高损益" value={e.best == null ? "无上限" : fixed(e.best)}/>
+        <Row label="最低损益" value={e.worst == null ? "亏损无上限" : fixed(e.worst)}/>
+        <Row label="交割股数缺口" value={fixed(e.uncovered_shares)}/>
+        <Row label="指派资金缺口" value={fixed(e.unreserved_cash)}/>
+        {e.assignments.map(a=><View class="p-3 rounded-lg bg-[#fff5df]">
+          <Text>{a.symbol} · 若被指派，股数变化 {a.shares}，现金变化 {fixed(a.cash)}</Text>
+          <If when={a.early}><Text>{a.urgent ? "临近到期或除息，注意提前指派" : "存在提前指派可能"}</Text></If>
+        </View>)}
+      </View>)}
+    </View>}</If>
+  </View>;
+}

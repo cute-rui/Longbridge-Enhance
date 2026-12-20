@@ -112,8 +112,12 @@ pub fn reconcile(
     }
     report.investment = report.change - report.principal;
     if start.complete_marks && end.complete_marks {
-        report.equity = marks(end,false).zip(marks(start,false)).map(|(b,a)|b-a-buys[0]);
-        report.options = marks(end,true).zip(marks(start,true)).map(|(b,a)|b-a-buys[1]);
+        report.equity = marks(end, false)
+            .zip(marks(start, false))
+            .map(|(b, a)| b - a - buys[0]);
+        report.options = marks(end, true)
+            .zip(marks(start, true))
+            .map(|(b, a)| b - a - buys[1]);
     }
     report.residual = report.investment
         - report.income
@@ -171,7 +175,13 @@ impl History {
                 .map(|i| &self.snapshots[i])
                 .ok_or(LedgerError::Interval)
         };
-        if self.missing_book_at.iter().any(|at| *at>start && *at<=end){return Err(LedgerError::IncompleteCashBook);}
+        if self
+            .missing_book_at
+            .iter()
+            .any(|at| *at > start && *at <= end)
+        {
+            return Err(LedgerError::IncompleteCashBook);
+        }
         reconcile(get(start)?, get(end)?, self.book.as_deref(), None)
     }
 }
