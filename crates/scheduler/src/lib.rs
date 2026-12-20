@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
 mod assistant;
+mod timeline;
 mod notes;
 mod paper;
 use chrono::Utc;
@@ -34,6 +35,7 @@ struct State {
     option_quotes: bool,
     backed_up: Option<bool>,
     revision: u32,
+    workspace:u32,
 }
 
 impl State {
@@ -50,6 +52,8 @@ impl State {
         self.option_quotes = false;
         self.assistant.cancel();
         self.assistant = assistant::Assistant::load(db, profile)?;
+        self.workspace=self.workspace.wrapping_add(1);
+        history.last_close=notes.schedule.close(&history);
         self.notes = notes;
         self.marks = marks;
         self.account = history;
@@ -83,6 +87,7 @@ impl State {
                 .extend(entries),
             None => self.account.missing_book_at.push(at),
         }
+        self.account.last_close=self.notes.schedule.close(&self.account);
         self.marks = update.marks;
         self.watchlist = update.watchlist;
         self.streaming = update.streaming;
@@ -159,7 +164,7 @@ impl Desktop {
         let Ok(s) = self.state.lock() else {
             return json!({"state":"offline","count":0});
         };
-        json!({"analysis":s.assistant.status(),"state":s.status,"count":s.account.snapshots.len(),"codex":s.codex,
+        json!({"workspace":s.workspace,"analysis":s.assistant.status(),"state":s.status,"count":s.account.snapshots.len(),"codex":s.codex,
             "streaming":s.streaming,"options":s.option_quotes,"asOf":s.account.snapshots.last().map(|v|v.at),
             "marks":s.marks,"watchlist":s.watchlist,"revision":s.revision,"backup":s.backed_up})
     }
@@ -227,6 +232,7 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
         }
     }
     let assistant = assistant::run(&root, shared.clone());
+    let events=timeline::sync(shared.clone());
     let broker = async {
         let mut delay = 2;
         loop {
@@ -252,7 +258,7 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
             }
         }
     };
-    tokio::join!(assistant, broker);
+    tokio::join!(assistant, broker,events);
 }
 
 fn at_least_an_hour(stamp: i64) -> bool {

@@ -32,12 +32,12 @@ enum Request {
 #[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Shadow {
     draft: String,
-    symbol: String,
+    pub(super) symbol: String,
     kind: Kind,
     config: Config,
     first: NaiveDate,
     last: NaiveDate,
-    active: bool,
+    pub(super) active: bool,
     rebuilt: Vec<NaiveDate>,
 }
 

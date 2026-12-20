@@ -105,6 +105,11 @@ impl Workspace {
             .to_string()
     }
 
+    /// Read upcoming events or edit the account's reminder offsets.
+    pub fn timeline(&self,real:bool,settings:String)->String{
+        self.inner.timeline(real,&settings).unwrap_or_default().to_string()
+    }
+
     /// Read only completed, cached daily bars.
     pub fn bars(&self, real: bool, symbol: String) -> String {
         self.inner
