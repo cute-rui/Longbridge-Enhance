@@ -139,6 +139,9 @@ impl Workspace {
         self.inner.refresh()
     }
 
+    /// Schedule a checked backup restore at next startup or cancel with an empty ID.
+    pub fn recover(&self,id:String){self.inner.recover(id)}
+
     /// Create a timestamped, encrypted copy in the application data directory.
     pub fn backup(&self) {
         self.inner.backup()
