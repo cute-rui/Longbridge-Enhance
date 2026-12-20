@@ -18,13 +18,28 @@ pub(super) async fn sync(state: Shared) {
             continue;
         };
         let mut schedule = feed.sessions().await;
-        let range=state.lock().ok().and_then(|s|{
-            let b=s.account.snapshots.last()?;
-            let a=s.account.snapshots.iter().find(|v|v.at>=b.at-30*86400&&v.at<b.at)?;
-            let tape=s.notes.db.as_ref()?.get(&profile,"contracts",&b.at.to_string()).ok().flatten().unwrap_or_default();
-            Some((a.clone(),b.clone(),tape))
+        let range = state.lock().ok().and_then(|s| {
+            let b = s.account.snapshots.last()?;
+            let a = s
+                .account
+                .snapshots
+                .iter()
+                .find(|v| v.at >= b.at - 30 * 86400 && v.at < b.at)?;
+            let tape = s
+                .notes
+                .db
+                .as_ref()?
+                .get(&profile, "contracts", &b.at.to_string())
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            Some((a.clone(), b.clone(), tape))
         });
-        let audit=if let Some((a,b,tape))=range{feed.audit(&a,&b,&tape).await}else{None};
+        let audit = if let Some((a, b, tape)) = range {
+            feed.audit(&a, &b, &tape).await
+        } else {
+            None
+        };
         drop(feed);
         enrich(&mut schedule).await;
         if longbridge_adapter::identity().await != Ok(Some(profile.clone())) {
@@ -39,9 +54,11 @@ pub(super) async fn sync(state: Shared) {
                     continue;
                 }
             }
-            if let Some(audit)=audit{
-                if let Some(db)=&s.notes.db{
-                    if db.put(&profile,"review","month",&audit).is_ok(){s.notes.audit=Some(audit);}
+            if let Some(audit) = audit {
+                if let Some(db) = &s.notes.db {
+                    if db.put(&profile, "review", "month", &audit).is_ok() {
+                        s.notes.audit = Some(audit);
+                    }
                 }
             }
             s.account.last_close = schedule.close(&s.account);
@@ -52,15 +69,21 @@ pub(super) async fn sync(state: Shared) {
 }
 
 impl Desktop {
-    pub fn behavior(&self,real:bool)->Option<Value>{
-        use enhance_engine::behavior::{Audit,review};
-        if real{
-            let s=self.state.lock().ok()?;
-            review(&s.account,s.notes.audit.as_ref()?,&s.notes.series)
-        }else{
-            let history=demo::history();
-            let audit=Audit{from:history.snapshots.first()?.at,to:history.snapshots.last()?.at,entries:Some(vec![]),checked:vec!["DEMO.US".into(),"INDEX.US".into()],..Default::default()};
-            review(&history,&audit,&demo::series())
+    pub fn behavior(&self, real: bool) -> Option<Value> {
+        use enhance_engine::behavior::{review, Audit};
+        if real {
+            let s = self.state.lock().ok()?;
+            review(&s.account, s.notes.audit.as_ref()?, &s.notes.series)
+        } else {
+            let history = demo::history();
+            let audit = Audit {
+                from: history.snapshots.first()?.at,
+                to: history.snapshots.last()?.at,
+                entries: Some(vec![]),
+                checked: vec!["DEMO.US".into(), "INDEX.US".into()],
+                ..Default::default()
+            };
+            review(&history, &audit, &demo::series())
         }
     }
     pub fn timeline(&self, real: bool, settings: &str) -> Option<Value> {

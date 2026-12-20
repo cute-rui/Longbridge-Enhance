@@ -89,3 +89,11 @@ test("shows expiry reminders with explicit data provenance", async () => {
   await app.press("保存提醒");
   expect(app.texts()).toContain("已更新提醒");
 });
+
+test("renders the same-flow counterfactual only for covered books", async () => {
+  const app = await open("./App.tsx",{width:1280,height:1200});
+  await app.press("行为与对账");
+  expect(app.texts()).toContain("如果没有操作");
+  expect(app.texts()).toContain("冻结期初持仓");
+  expect(app.texts()).toContain("官方收益核对");
+});
