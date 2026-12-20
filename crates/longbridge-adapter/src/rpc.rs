@@ -14,6 +14,7 @@ pub(super) enum Read<'a> {
     Days(&'a str, chrono::NaiveDate, chrono::NaiveDate),
     Balance,
     Positions,
+    Executions(&'a str,&'a str),
     Cash(&'a str, &'a str),
     Quotes(&'a [String]),
     Subscribe(&'a [String]),
@@ -37,6 +38,7 @@ impl Read<'_> {
             ),
             Self::Balance => ("trade.account_balance", json!({})),
             Self::Positions => ("trade.stock_positions", json!({})),
+            Self::Executions(start,end)=>("trade.history_executions",json!({"start":start,"end":end})),
             Self::Cash(a, b) => ("trade.cash_flow", json!({"start":a,"end":b})),
             Self::Quotes(symbols) => ("quote.quote", json!({"symbols":symbols})),
             Self::Subscribe(symbols) => (

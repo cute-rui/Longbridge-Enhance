@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 /// Journal access is only available to explicit desktop commands, never dynamic tools.
 #[derive(Default)]
 pub(super) struct Notes {
+    pub(super) audit:Option<enhance_engine::behavior::Audit>,
     pub(super) schedule: longbridge_adapter::calendar::Schedule,
     pub(super) reminders: Option<Vec<i64>>,
     pub(super) journal: Journal,
@@ -21,6 +22,7 @@ pub(super) struct Notes {
 impl Notes {
     pub(super) fn load(db: &Vault, profile: &str) -> Result<Self, VaultError> {
         Ok(Self {
+            audit: db.get(profile,"review","month")?,
             schedule: db.get(profile, "market", "schedule")?.unwrap_or_default(),
             reminders: db.get(profile, "journal", "reminders")?,
             journal: db.get(profile, "journal", "v1")?.unwrap_or_default(),

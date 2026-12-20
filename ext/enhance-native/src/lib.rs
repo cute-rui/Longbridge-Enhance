@@ -105,6 +105,11 @@ impl Workspace {
             .to_string()
     }
 
+    /// Compare the last month of observations against a frozen portfolio.
+    pub fn behavior(&self,real:bool)->String{
+        self.inner.behavior(real).unwrap_or_default().to_string()
+    }
+
     /// Read upcoming events or edit the account's reminder offsets.
     pub fn timeline(&self, real: bool, settings: String) -> String {
         self.inner

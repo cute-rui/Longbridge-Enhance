@@ -28,7 +28,7 @@ fn cents(v: Decimal) -> Option<i64> {
         .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
         .to_i64()
 }
-fn money(v: &Value) -> Option<i64> {
+pub(super) fn money(v: &Value) -> Option<i64> {
     cents(dec(v)?)
 }
 

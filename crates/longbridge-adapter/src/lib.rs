@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! A restricted Longbridge session. No externally supplied method names or CLI flags.
+mod audit;
 pub mod calendar;
 mod decode;
 pub mod derivatives;
