@@ -46,6 +46,10 @@ test("retains confirmed notes across navigation then deletes them", async () => 
   await app.press("确认记忆");
   await app.press("风险中心");
   expect(app.texts()).toContain("压力测试");
+  expect(app.texts()).toContain("穿透敞口与个人限额");
+  await app.press("设置个人限额与成分");
+  await app.press("保存风险设置");
+  expect(app.texts()).toContain("已保存至当前工作区");
   await app.press("投资记忆");
   expect(app.texts()).toContain("已确认");
   await app.press("标为过期");

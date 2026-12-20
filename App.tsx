@@ -226,7 +226,7 @@ function App() {
           <If when={page() === "投资记忆"}><MemoryPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
           <If when={page() === "决策复盘"}><DecisionPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
           <If when={page() === "策略实验室"}><Strategy data={data()} real={local()} session={session}/></If>
-          <If when={page() === "风险中心"}><Risk data={data()}/></If>
+          <If when={page() === "风险中心"}><Risk data={data()} session={session} real={local()}/></If>
           <If when={page() === "期权组合"}>
             <Options snapshot={snap()} tape={data().tape} date={dates()[b()]} connected={local()}/>
           </If>

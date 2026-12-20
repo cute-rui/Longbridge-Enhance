@@ -1,12 +1,13 @@
 import { computed, signal, Text, View } from "nsh";
-import { Desk } from "enhance-native";
+import { Exposure } from "./exposure";
+import { Desk, type Workspace } from "enhance-native";
 import { Action, Field, Row } from "./controls";
 import { amount, type Overview } from "./model";
 
 const pct = (n:number | null | undefined) => n == null ? "暂无数据" : (n*100).toFixed(2)+"%";
 const number = (n:number | null | undefined) => n == null ? "暂无数据" : n.toFixed(3);
 
-export function Risk(props:{data:Overview}) {
+export function Risk(props:{data:Overview;session:Workspace;real:boolean}) {
   const mix = () => props.data.concentration;
   const stats = () => props.data.risk;
   const symbol = signal("");
@@ -42,6 +43,7 @@ export function Risk(props:{data:Overview}) {
       <Row label="模拟市值变化" value={test() ? amount(Math.round(test()!.impact_minor),true) : "不可计算"}/>
       <Row label="已纳入 / 已排除" value={test() ? test()!.included+" / "+test()!.excluded : "—"}/>
     </View>
+    <Exposure data={props.data} session={props.session} real={props.real}/>
     <View class="bg-white rounded-xl p-5">
       <Text class="text-lg font-semibold text-[#102f3c] mb-2">区间表现</Text>
       <Row label="时间加权收益" value={pct(props.data.twr)}/>

@@ -106,8 +106,11 @@ impl Workspace {
     }
 
     /// Read independent exposure bases and manage user-controlled risk inputs.
-    pub fn exposure(&self,real:bool,end:u32,raw:String)->String{
-        self.inner.exposure(real,end,&raw).unwrap_or_default().to_string()
+    pub fn exposure(&self, real: bool, end: u32, raw: String) -> String {
+        self.inner
+            .exposure(real, end, &raw)
+            .unwrap_or_default()
+            .to_string()
     }
 
     /// Compare the last month of observations against a frozen portfolio.
