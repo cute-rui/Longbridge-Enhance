@@ -12,8 +12,10 @@ type Run = {
 };
 type Study={full:Run;train:Run|null;test:Run|null;rolling:Run[];higher_cost:Run;higher_slippage:Run;smaller_target:Run};
 type Account={id:string;symbol:string;active:boolean;unavailable?:boolean;run?:Run};
-type Reply={error?:string; accounts?:Account[];report?:Study; version?:string[];draft?:string};
+type Comparison={id:string;lift:number;drawdown:number;changed:string[]};
+type Reply={error?:string;comparisons?:Comparison[]; accounts?:Account[];report?:Study; version?:string[];draft?:string};
 const errors:Record<string,string>={
+  Phrase:"请按示例填写完整条件。支持 VIX、价格、RSI14 和日均线，以且或或连接，最后写仓位上限或目标仓位。",
   Schema:"草案格式或字段不符合约定，只允许停用的模拟策略。",
   Future:"无法保证跨市场信息在收盘时已可用。", History:"完整日线不足或日期无法对齐。",
   UnknownInput:"引用了未知的指标或账户。", Duplicate:"标识重复。请为新策略使用新版本。",
@@ -45,6 +47,9 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
   const send=(req?:object):Reply=>JSON.parse(props.session.strategy(props.real,req ? JSON.stringify(req):""));
   const template=send().draft ?? "";
   const draft=signal(template);
+  const phrase=signal("当 VIX 高于 25 且价格低于 60 日均线时，将仓位限制在 8%");
+  const comparisons=signal<Comparison[]>([]);
+  const generated=signal(false);
   const eligible=()=>props.data.snapshot.positions.filter(p=>p.kind!=="Option");
   const symbol=signal(eligible()[0]?.symbol??"");
   const initial=signal("10000");
@@ -56,7 +61,7 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
   const paper=signal(false);
   const accounts=signal<Account[]>([]);
   const review=signal(false);
-  const clear=()=>{study.set(null);error.set("");review.set(false);};
+  const clear=()=>{study.set(null);generated.set(false);error.set("");review.set(false);};
   const change=(setter:(v:string)=>void,v:string)=>{setter(v);clear();};
   const run=(op:string,id?:string)=>{
     const config={capital:Number(initial()),initial_weight:Number(fraction())/100,
@@ -71,7 +76,7 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
     if(op==="Stop")request={op,id};
     const response=send(request);
     error.set(response.error ? errors[response.error]??"无法完成模拟。" : "");
-    if(response.report)study.set(response.report);
+    if(response.report){study.set(response.report);comparisons.set(response.comparisons??[]);}
     if(response.accounts){
       accounts.set(response.accounts);
       paper.set(true);
@@ -96,6 +101,25 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
           <Field label="佣金 bp" value={commission()} edit={v=>change(commission.set,v)}/>
           <Field label="滑点 bp" value={slippage()} edit={v=>change(slippage.set,v)}/>
         </View>
+        <Action label="使用快照净值和单项权重" run={()=>{
+          const snap=props.data.snapshot;
+          const value=snap.positions.find(p=>p.symbol===symbol())?.value;
+          if(snap.net<=0||value==null||value<0||value>snap.net){error.set(errors.InvalidCapital);return;}
+          clear();initial.set((snap.net/100).toFixed(2));fraction.set((100*value/snap.net).toFixed(6));
+        }}/>
+        <Text class="text-xs text-[#637885]">套用快照后，其余资产在模拟中按现金处理。多个版本可使用相同的起始设置。</Text>
+        <Field label="中文策略条件" value={phrase()} edit={v=>change(phrase.set,v)}/>
+        <View class="flex-row gap-2">
+          <Action label="生成模拟草案" active run={()=>{
+            clear();
+            const reply=send({op:"Compose",phrase:phrase()});
+            if(reply.draft){draft.set(reply.draft);generated.set(true);}
+            else error.set(errors[reply.error??"Phrase"]??errors.Phrase);
+          }}/>
+          <Action label="趋势示例" run={()=>change(phrase.set,"价格高于20日均线时目标仓位60%")}/>
+          <Action label="RSI 示例" run={()=>change(phrase.set,"RSI14低于30时目标仓位20%")}/>
+        </View>
+        <If when={generated()}><Text class="text-sm text-[#007969]">本地草案已生成，尚未开启模拟</Text></If>
         <Text class="text-sm text-[#102f3c]">策略 JSON · 可粘贴修改</Text>
         <Input accessibilityLabel="策略 JSON" multiline value={draft()} onChange={({value})=>change(draft.set,value)}
           class="h-48 rounded-lg bg-[#f3f6f7] p-3 text-xs text-[#17374a]"/>
@@ -113,6 +137,11 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
         <Row label="提高佣金后" value={pct(result().higher_cost.total_return)}/>
         <Row label="提高滑点后" value={pct(result().higher_slippage.total_return)}/>
         <Row label="目标权重缩小一成" value={pct(result().smaller_target.total_return)}/>
+        {comparisons().map(c=><View class="rounded-lg p-3 bg-[#edf7f4]">
+          <Text class="font-semibold text-[#006356]">对比 {c.id}</Text>
+          <Text class="text-sm text-[#42576a]">相同本金、费用与区间 · 变动项 {c.changed.join(" / ")||"无"}</Text>
+          <Row label="收益差 / 最大回撤差" value={pct(c.lift)+" / "+pct(c.drawdown)}/>
+        </View>)}
         <If when={review()} else={<Action label="审核模拟设置" run={()=>review.set(true)}/>}>
           <Text>即将以最近完整日线为起点创建独立模拟账户。仅在应用运行时更新，历史回测成交不计入账户。</Text>
           <View class="flex-row gap-2">

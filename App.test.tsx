@@ -65,6 +65,8 @@ test("routes a local quote request to native price and technical charts", async 
 test("runs a paper-only backtest and requires a separate confirmation", async () => {
   const app = await open("./App.tsx", {width: 1280, height: 1600});
   await app.press("策略实验室");
+  await app.press("生成模拟草案");
+  expect(app.texts()).toContain("本地草案已生成，尚未开启模拟");
   await app.press("校验并回测");
   expect(app.texts()).toContain("稳定性检查");
   await app.press("审核模拟设置");
@@ -72,6 +74,11 @@ test("runs a paper-only backtest and requires a separate confirmation", async ()
   expect(app.texts()).toContain("模拟中");
   await app.press("停止模拟");
   expect(app.texts()).toContain("已停用");
+  await app.press("策略回测");
+  await app.press("趋势示例");
+  await app.press("生成模拟草案");
+  await app.press("校验并回测");
+  expect(app.texts()).toContain("收益差 / 最大回撤差");
 });
 
 test("demo mode cannot submit a cloud request", async () => {
