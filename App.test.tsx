@@ -53,3 +53,11 @@ test("retains confirmed notes across navigation then deletes them", async () => 
   await app.press("删除记忆");
   expect(app.texts().includes("已过期")).toBe(false);
 });
+
+test("routes a local quote request to native price and technical charts", async () => {
+  const app = await open("./App.tsx", {width: 1320, height: 1100});
+  await app.type("label:本地查询","VIX");
+  await app.press("查询");
+  expect(app.texts()).toContain("RSI 14");
+  expect(app.texts()).toContain("合成日线");
+});

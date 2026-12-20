@@ -1,6 +1,7 @@
 import { cleanup, mount, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { PerformanceChart, Workspace } from "enhance-native";
+import { Input } from "nsh/base";
+import { Desk, PerformanceChart, Workspace } from "enhance-native";
 import { amount, overview, performance, connection, instant, flowLabel, type Health, type Overview } from "./ui/model";
 
 import { Action, Row } from "./ui/controls";
@@ -11,6 +12,9 @@ import { Options } from "./ui/options";
 
 function App() {
   const page = signal("今日简报");
+  const question = signal("");
+  const answer = signal("");
+  const ticker = signal(".NDX.US");
   const session = new Workspace();
   const health = signal<Health>(JSON.parse(session.status()));
   const local = signal(false);
@@ -20,6 +24,7 @@ function App() {
   const source = (account: boolean) => {
     if (account && !health().count) return;
     local.set(account);
+    question.set(""); answer.set(""); ticker.set(".NDX.US");
     const updated = read();
     if (!updated) {
       local.set(false);
@@ -29,6 +34,24 @@ function App() {
     data.set(updated);
     custom.set(false);
     page.set("今日简报");
+  };
+  const ask = () => {
+    const message = question().trim();
+    if (!message) return;
+    const text = message.toUpperCase();
+    const route = JSON.parse(Desk.route(text));
+    let response = route.reply;
+    if (route.page === "市场与自选") {
+      const universe = [".VIX.US",".NDX.US",".SPX.US",...snap().positions.map(p=>p.symbol),...(local()?health().watchlist:[])];
+      const name = universe.find(s=>text.includes(s) || text.includes(s.replace(/^\./,"").split(".")[0]));
+      if (name) ticker.set(name);
+    }
+    if (route.page === "今日简报" && report()) response =
+      "资产变化 " + amount(report()?.change,true) + "，扣除净入金后的投资收益 " + amount(report()?.investment,true) +
+      "，未解释差额 " + amount(report()?.residual,true) + " " + snap().currency + "。";
+    if (route.page !== "deny") page.set(route.page);
+    answer.set(response);
+    question.set("");
   };
   const sidebar = signal(true);
   const custom = signal(false);
@@ -85,6 +108,7 @@ function App() {
         </If>
         <Action label={sidebar() ? "收起概览" : "展开概览"} run={() => sidebar.update(x=>!x)} />
       </View>
+      <View class="flex-1">
       <Scroll class="flex-1">
         <View class="px-6 py-5 gap-4">
           <View class="flex-row items-center justify-between">
@@ -128,7 +152,7 @@ function App() {
             </View>
           </If>
           <If when={page() === "市场与自选"}>
-            <Market session={session} real={local()} data={data()} health={health()} initial=".NDX.US"/>
+            <Market session={session} real={local()} data={data()} health={health()} initial={ticker()}/>
           </If>
           <If when={page() === "今日简报"}>
             <If when={!report()}>
@@ -192,6 +216,19 @@ function App() {
           </If>
         </View>
       </Scroll>
+      <View class="mx-6 my-3 bg-white p-3 rounded-xl gap-2">
+        <If when={!!answer()}>
+          <Text class="text-sm text-[#17374a]">{answer()}</Text>
+        </If>
+        <View class="flex-row gap-2 items-center">
+          <Text class="text-xs font-semibold text-[#007969]">本地</Text>
+          <Input accessibilityLabel="本地查询" class="flex-1 h-10 text-sm text-[#102f3c] px-2"
+            value={question()} onChange={({value})=>question.set(value)} onSubmit={ask}
+            placeholder="上次查看后有什么变化？或输入「查看 VIX 走势」"/>
+          <Action label="查询" active run={ask}/>
+        </View>
+      </View>
+      </View>
       <If when={sidebar()}>
         <View class="w-64 bg-white px-5 py-6 gap-3">
           <Text class="text-sm text-[#637885]">资产净值 · {snap().currency}</Text>

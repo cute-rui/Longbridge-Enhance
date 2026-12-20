@@ -1,4 +1,4 @@
-import { computed, signal, Text, View } from "nsh";
+import { computed, effect, signal, Text, View } from "nsh";
 import { PerformanceChart, type Workspace } from "enhance-native";
 import { Action, Row } from "./controls";
 import { instant, type Health, type Overview } from "./model";
@@ -22,6 +22,7 @@ function Zones(props:{name:string; values:Zone[]}) {
 
 export function Market(props:{real:boolean;session:Workspace; health:Health; data:Overview; initial:string}) {
   const current=signal(props.initial || ".NDX.US");
+  effect(()=>current.set(props.initial||".NDX.US"));
   const symbols=()=>Array.from(new Set([".NDX.US",".SPX.US",".VIX.US",
     ...props.data.snapshot.positions.filter(p=>p.kind!=="Option").map(p=>p.symbol),
     ...(props.real ? props.health.watchlist : [])]));

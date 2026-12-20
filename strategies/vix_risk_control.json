@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "vix_risk_control",
+  "name": "VIX 风险控制模型",
+  "version": "1.0.0",
+  "enabled": false,
+  "mode": "paper",
+  "universe": {
+    "source": "positions",
+    "asset_types": ["stock", "etf"]
+  },
+  "requirements": {
+    "min_bars": 252,
+    "period": "day",
+    "require_complete_data": true
+  },
+  "indicators": {
+    "vix": {
+      "op": "close",
+      "symbol": ".VIX.US"
+    },
+    "price": {
+      "op": "close",
+      "symbol": "$symbol"
+    },
+    "ma60": {
+      "op": "sma",
+      "input": "price",
+      "period": 60
+    }
+  },
+  "rules": [
+    {
+      "id": "reduce_exposure",
+      "when": {
+        "all": [
+          { "gt": [{ "ref": "vix" }, 25] },
+          { "lt": [{ "ref": "price" }, { "ref": "ma60" }] }
+        ]
+      },
+      "then": {
+        "action": "cap_weight",
+        "weight": 0.08
+      }
+    }
+  ],
+  "risk": {
+    "allow_short": false,
+    "allow_leverage": false
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "snapshot": {
+      "type": "string"
+    },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FACT",
+              "CALCULATION",
+              "INFERENCE",
+              "SCENARIO",
+              "SUGGESTION"
+            ]
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "metric",
+              "table",
+              "chart",
+              "notice",
+              "scenario",
+              "draft",
+              "backtest",
+              "text"
+            ]
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "portfolio.summary",
+              "portfolio.positions",
+              "portfolio.history",
+              "portfolio.changes",
+              "portfolio.attribution",
+              "portfolio.cash_flow",
+              "market.quote",
+              "market.candles",
+              "market.watchlist",
+              "market.regime",
+              "market.vix",
+              "market.events",
+              "options.positions",
+              "options.groups",
+              "options.expirations",
+              "options.payoff",
+              "options.greeks",
+              "options.assignment_risk",
+              "risk.summary",
+              "risk.concentration",
+              "risk.correlation",
+              "risk.drawdown",
+              "risk.stress_test",
+              "risk.exposure",
+              "technical.indicators",
+              "technical.support_resistance",
+              "memory.search",
+              "memory.propose",
+              "decision.history",
+              "decision.review",
+              "strategy.list",
+              "strategy.validate",
+              "strategy.draft",
+              "strategy.backtest",
+              "strategy.compare",
+              "strategy.signals",
+              "chart.create"
+            ]
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "component",
+          "dataset",
+          "comment"
+        ]
+      }
+    }
+  },
+  "required": [
+    "snapshot",
+    "blocks"
+  ]
+}

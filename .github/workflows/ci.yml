@@ -33,7 +33,9 @@ jobs:
           echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --no-banner --redact=100 --log-opts=--all "$GITHUB_WORKSPACE"
-      - name: Test privacy rules
+      - name: Install schema checker
+        run: python3 -m pip install --disable-pip-version-check jsonschema==4.25.1
+      - name: Test privacy rules and application contracts
         run: python3 -m unittest discover -s ci
       - name: Check tracked files and JSON examples
         run: python3 ci/privacy.py

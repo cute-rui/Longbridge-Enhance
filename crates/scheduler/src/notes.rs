@@ -87,19 +87,32 @@ impl Desktop {
         }
     }
 
-    pub fn technical(&self,real:bool,symbol:&str)->Option<Value>{
-        use enhance_engine::{technical::indicators,market::Bar};
-        let analyze=|bars:&[Bar],tick|{
-            let stats=indicators(bars,symbol==".VIX.US",tick)?;
-            let series=bars.iter().rev().take(120).map(|b|b.close).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>();
+    pub fn technical(&self, real: bool, symbol: &str) -> Option<Value> {
+        use enhance_engine::{market::Bar, technical::indicators};
+        let analyze = |bars: &[Bar], tick| {
+            let stats = indicators(bars, symbol == ".VIX.US", tick)?;
+            let series = bars
+                .iter()
+                .rev()
+                .take(120)
+                .map(|b| b.close)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>();
             Some(json!({"stats":stats,"series":[series]}))
         };
-        if real{
-            let state=self.state.lock().ok()?;
-            let value=state.marks.iter().find(|v|v["symbol"]==symbol).and_then(|v|v["price"].as_str()).and_then(|v|v.parse::<f64>().ok());
-            analyze(state.notes.series.get(symbol)?,value)
-        }else{
-            analyze(demo::series().get(symbol)?,None)
+        if real {
+            let state = self.state.lock().ok()?;
+            let value = state
+                .marks
+                .iter()
+                .find(|v| v["symbol"] == symbol)
+                .and_then(|v| v["price"].as_str())
+                .and_then(|v| v.parse::<f64>().ok());
+            analyze(state.notes.series.get(symbol)?, value)
+        } else {
+            analyze(demo::series().get(symbol)?, None)
         }
     }
 

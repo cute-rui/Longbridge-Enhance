@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "line",
+        "bar",
+        "payoff"
+      ]
+    },
+    "dataset": {
+      "type": "string",
+      "enum": [
+        "portfolio.history",
+        "portfolio.attribution",
+        "market.candles",
+        "options.payoff",
+        "strategy.compare",
+        "risk.exposure"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "dataset"
+  ]
+}

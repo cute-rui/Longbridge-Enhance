@@ -17,6 +17,12 @@ pub struct Desk;
 
 #[module]
 impl Desk {
+    /// Route an on-device question without sending its text to a service.
+    pub fn route(question:String)->String{
+        let (page,reply)=enhance_engine::gateway::intent(&question);
+        serde_json::json!({"page":page,"reply":reply}).to_string()
+    }
+
     /// Reprice selected spot holdings, retaining explicit coverage.
     pub fn stress(positions: String, symbol: String, shock: f64) -> String {
         let Ok(items) = serde_json::from_str::<Vec<enhance_engine::ledger::Holding>>(&positions)
@@ -79,8 +85,11 @@ impl Workspace {
     }
 
     /// Calculate technical indicators using only completed daily candles.
-    pub fn technical(&self,real:bool,symbol:String)->String{
-        self.inner.technical(real,&symbol).unwrap_or_default().to_string()
+    pub fn technical(&self, real: bool, symbol: String) -> String {
+        self.inner
+            .technical(real, &symbol)
+            .unwrap_or_default()
+            .to_string()
     }
 
     /// Read only completed, cached daily bars.

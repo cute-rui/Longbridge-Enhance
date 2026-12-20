@@ -1,0 +1,4 @@
+interface:
+  display_name: "Longbridge Enhance"
+  short_description: "用本地快照和脱敏数据分析组合变化、期权敞口与投资决策"
+  default_prompt: "用 $longbridge-enhance 解释上次查看以来的变化，标出缺失的数据及需要复查的假设。"
