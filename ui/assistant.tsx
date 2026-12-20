@@ -83,7 +83,7 @@ export function Assistant(props:{real:boolean;session:Workspace;health:Health}){
         <If when={!!error()}><Text>{error()}</Text></If>
       </If>
     </View>
-    <If when={props.real&&status().result}>{item=><View class="bg-white rounded-xl p-5 gap-2">
+    <If when={props.real ? status().result : null}>{item=><View class="bg-white rounded-xl p-5 gap-2">
       <Text class="font-semibold">{modes[item().mode]} · {item().model} · {item().effort}</Text>
       <Text class="text-xs text-[#637885]">{instant(item().at)}</Text>
       {item().rendered.blocks.map(b=><View>
