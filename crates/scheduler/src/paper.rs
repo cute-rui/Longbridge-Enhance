@@ -146,6 +146,13 @@ impl Notes {
                             .collect();
                     comparisons.push(json!({"id":id,"changed":changed,"lift":report.full.total_return-base.total_return,"drawdown":report.full.drawdown-base.drawdown}));
                 }
+                let saved=json!({"at":frame.at,"summary":{"total_return":report.full.total_return,"hold_return":report.full.hold_return,"drawdown":report.full.drawdown},
+                    "draft":serde_json::from_str::<Value>(&draft).map_err(|_|Problem::Schema)?,
+                    "comparisons":comparisons,"pending":report.full.pending,"dates":[report.full.first,report.full.last]});
+                if let Some(profile)=profile{
+                    self.db.as_ref().ok_or(Problem::History)?.put(profile,"strategies","last-study",&saved).map_err(|_|Problem::History)?;
+                }
+                self.study=Some(saved);
                 Ok(json!({"report":report,"version":strategy.version(),"comparisons":comparisons}))
             }
             Request::Approve {

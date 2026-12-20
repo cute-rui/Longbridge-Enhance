@@ -54,7 +54,7 @@ impl Policy {
         }
         Some(p)
     }
-    fn report(&self, history: &History, end: usize, tape: &Tape) -> Option<Value> {
+    pub(super) fn report(&self, history: &History, end: usize, tape: &Tape) -> Option<Value> {
         let frame = history.snapshots.get(end)?;
         let day = DateTime::from_timestamp(frame.at, 0)?.date_naive();
         if frame.net <= 0 {

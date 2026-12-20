@@ -25,13 +25,15 @@ const comments:Record<string,string>={
 export type AnalysisState = {
   providers:{name:string;origin:string;model:string}[];
   auto:boolean; busy:boolean; state:string; bytes:number; archive:string[];
-  result:{model:string;at:number;effort:string;projection:unknown;mode:string;
+  result:{frame?:number;model:string;at:number;effort:string;projection:unknown;mode:string;
     rendered:{blocks:{block:{kind:string;comment:string;dataset:string};data:unknown}[]}}|null;
 };
 
 function Observation(props:{name:string;data:unknown}){
   const label=labels[props.name]??props.name;
   const v=props.data;
+  if(props.name==="chart.create"&&Array.isArray(v))return <PerformanceChart series={JSON.stringify(v)}/>;
+  if(props.name==="risk.correlation"&&typeof v==="number")return <Row label="与基准相关系数" value={v.toFixed(3)}/>;
   if ((props.name==="portfolio.history"||props.name==="market.candles")&&Array.isArray(v)){
     return <View><Text>{label}</Text><PerformanceChart series={JSON.stringify(props.name==="portfolio.history"?v:[v])}/></View>;
   }
@@ -48,7 +50,7 @@ function Observation(props:{name:string;data:unknown}){
   return <Row label={label} value={data.samples==null ? "查看原始快照" : data.samples+" 个样本"}/>;
 }
 
-export function Assistant(props:{real:boolean;session:Workspace;health:Health}){
+export function Assistant(props:{openFrame:(i:number)=>void;real:boolean;session:Workspace;health:Health}){
   const model=signal("");
   const channel=signal("");
   const consent=signal(false);
@@ -106,6 +108,7 @@ export function Assistant(props:{real:boolean;session:Workspace;health:Health}){
           <Text>{comments[b.block.comment]}</Text>
         </If>
       </View>)}
+      <If when={item().frame!=null}><Action label="重新打开当时快照" run={()=>props.openFrame(item().frame!)}/></If>
       <Action label="查看本次出站数据" run={()=>preview.set(JSON.stringify(item().projection,null,2))}/>
     </View>}</If>
     <If when={props.real&&status().archive.length>0}>

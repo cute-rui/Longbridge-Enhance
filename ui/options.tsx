@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Desk, PayoffChart } from "enhance-native";
+import { Desk, PayoffChart, type Workspace } from "enhance-native";
 import { Action, Field, Row } from "./controls";
 import { instant, type Holding, type Overview, type Greeks } from "./model";
 
@@ -18,10 +18,12 @@ type Analysis = { shape: string; conditional: boolean; expiries: Expiry[]; net: 
 const numeric = (v: string) => v.trim() && Number.isFinite(Number(v)) ? Number(v) : null;
 const fixed = (n: number) => n.toFixed(2);
 
-export function Options(props: {snapshot: Overview["snapshot"]; date: string; connected: boolean;tape?:Overview["tape"]}) {
+export function Options(props: {session:Workspace;snapshot: Overview["snapshot"]; date: string; connected: boolean;tape?:Overview["tape"]}) {
   let next = 0;
   const synthetic = !props.connected;
   const tape = props.tape;
+  const fixedAt=props.snapshot.at;
+  const fixedDate=props.date;
   const terms=tape?.contracts??{};
   const leg = (p?: Holding): Leg => {
     const c = p ? terms[p.symbol] : undefined;
@@ -60,15 +62,17 @@ export function Options(props: {snapshot: Overview["snapshot"]; date: string; co
     error.set("");
   };
   const compute = (confirmed: boolean) => {
-    const result = JSON.parse(Desk.payoff(JSON.stringify({
-      underlying: underlying(), as_of: props.date, price: numeric(price()), held: numeric(held()),
+    const book={
+      underlying: underlying(), as_of: fixedDate, price: numeric(price()), held: numeric(held()),
       stock_cost: numeric(cost()), reserved_cash: numeric(reserve()), ex_dividend: dividend() || null, confirmed,
       legs: legs().map(row=>({
         symbol: row.symbol, right: row.right, expiry: row.expiry, contracts: numeric(row.contracts),
         strike: numeric(row.strike), paid: numeric(row.paid), multiplier: numeric(row.multiplier),
         shares: numeric(row.shares), cash: numeric(row.cash), american: row.american, greeks:greek(row)
       }))
-    })));
+    };
+    const result = JSON.parse(Desk.payoff(JSON.stringify(book)));
+    if(result.Ok && !synthetic) props.session.analysis("scenario",JSON.stringify({at:fixedAt,book}));
     error.set(result.Err ?? "");
     analysis.set(result.Ok ?? null);
   };
@@ -78,9 +82,9 @@ export function Options(props: {snapshot: Overview["snapshot"]; date: string; co
   if (synthetic) compute(false);
   return <View class="gap-4">
     <View class="rounded-xl p-5 bg-white gap-3">
-      <Text class="font-semibold text-[#102f3c]">到期情景 · {props.date}</Text>
+      <Text class="font-semibold text-[#102f3c]">到期情景 · {fixedDate}</Text>
       <If when={!synthetic}>
-        <Text class="text-sm text-[#637885]">当前页固定打开时的快照 · {instant(props.snapshot.at)}。重新进入可加载新数据。</Text>
+        <Text class="text-sm text-[#637885]">当前页固定打开时的快照 · {instant(fixedAt)}。重新进入可加载新数据。</Text>
         <Text class="text-xs text-[#637885]">{tape?.probe ? tape.probe+" 探测   到期日 "+(tape.expiries?"可用":"缺失")+"   期权链 "+(tape.chain?"可用":"缺失"):"未取得到期日和期权链信息"}</Text>
         <View class="flex-row flex-wrap">
           {candidates.map(name=><Action label={name} active={underlying()===name} run={()=>{

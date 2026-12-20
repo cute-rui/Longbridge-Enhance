@@ -127,6 +127,22 @@ impl Catalog {
             };
             result.insert(name, view[field].clone(), safe);
         }
+        if let Some(summary)=view["report"].as_object(){
+            let directions=["investment","equity","options","income","fees","fx","principal","residual"].into_iter()
+                .map(|key|(key,summary.get(key).and_then(Value::as_i64).map(i64::signum))).collect::<BTreeMap<_,_>>();
+            result.insert("portfolio.attribution",view["report"].clone(),json!({"directions":directions}));
+        }
+        if let Some(value)=view["risk"]["correlation"].as_f64(){
+            result.insert("risk.correlation",json!(value),json!({"tenths":(value*10.).round()}));
+        }
+        result.attach("risk.stress_test",json!(crate::risk::shock(&snapshot.positions,None,-5.)));
+        result.attach("chart.create",view["curves"].clone());
+        let options:Vec<_>=snapshot.positions.iter().filter(|p|p.kind==crate::ledger::Kind::Option).collect();
+        if !options.is_empty(){
+            result.attach("options.positions",json!(options));
+            let short:Vec<_>=options.iter().filter(|p|p.units.starts_with('-')).collect();
+            result.insert("options.assignment_risk",json!(short),json!({"check_short":!short.is_empty()}));
+        }
         result
     }
 
@@ -150,6 +166,16 @@ impl Catalog {
         self.insert("market.candles", json!(series), quote);
     }
 
+    /// Extend the local report without granting any additional outbound fields.
+    pub fn attach(&mut self,name:&str,local:Value){
+        self.insert(name,local,json!({"available":true}));
+    }
+    pub fn approved_topics(&mut self,journal:&crate::journal::Journal,day:chrono::NaiveDate){
+        let rows:Vec<_>=journal.memories.values()
+            .filter(|m|m.confirmed&&!m.expired&&m.allow_cloud)
+            .map(|m|json!({"topic":m.topic,"due":m.review<=day})).collect();
+        if !rows.is_empty(){self.insert("memory.search",json!(rows),json!(rows));}
+    }
     pub fn available(&self) -> Vec<String> {
         self.data.keys().cloned().collect()
     }
@@ -178,6 +204,29 @@ impl Catalog {
             .ok_or(Denied::Unknown)?;
         let obs = self.data.get(*id).ok_or(Denied::Missing)?;
         Ok(json!({"snapshot":self.key,"dataset":id,"data":obs.outbound}))
+    }
+
+    /// In-process MCP transport. Never listen on a port or discover user MCP servers.
+    pub fn mcp(&self,method:&str,params:&Value)->Result<Value,Denied>{
+        match method{
+            "initialize"=>Ok(json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"portfolio","version":"1"}})),
+            "tools/list" if params==&json!({})=>Ok(json!({"tools":self.tools()})),
+            "tools/call" if params.as_object().is_some_and(|o|o.len()==2)=>{
+                let data=self.call(params["name"].as_str().ok_or(Denied::Invalid)?,&params["arguments"])?;
+                Ok(json!({"content":[{"type":"text","text":data.to_string()}],"structuredContent":data,"isError":false}))
+            }
+            _=>Err(Denied::Unknown),
+        }
+    }
+    pub fn mcp_projection(&self)->Result<Value,Denied>{
+        let mut datasets=BTreeMap::new();
+        let list=self.mcp("tools/list",&json!({}))?;
+        for item in list["tools"].as_array().ok_or(Denied::Invalid)?{
+            let reply=self.mcp("tools/call",&json!({"name":item["name"],"arguments":{}}))?;
+            let value=&reply["structuredContent"];
+            datasets.insert(value["dataset"].as_str().ok_or(Denied::Invalid)?.to_owned(),value["data"].clone());
+        }
+        Ok(json!({"snapshot":self.key,"datasets":datasets}))
     }
 
     pub fn projection(&self) -> Value {
@@ -211,6 +260,7 @@ impl Catalog {
                     | "options.payoff"
                     | "strategy.compare"
                     | "risk.exposure"
+                    | "chart.create"
             );
             if block.kind == kind {
                 if !block.comment.is_empty()

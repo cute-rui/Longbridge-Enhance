@@ -153,7 +153,7 @@ function App() {
             <Calendar session={session} real={local()} timeline={events()} update={v=>events.set(v)}/>
           </If>
           <If when={page() === "AI 报告"}>
-            <Assistant session={session} real={local()} health={health()}/>
+            <Assistant openFrame={openFrame} session={session} real={local()} health={health()}/>
           </If>
           <If when={page() === "连接与备份"}>
             <View class="rounded-xl bg-white p-5 gap-1">
@@ -251,7 +251,7 @@ function App() {
           <If when={page() === "策略实验室"}><Strategy data={data()} real={local()} session={session}/></If>
           <If when={page() === "风险中心"}><Risk data={data()} session={session} real={local()}/></If>
           <If when={page() === "期权组合"}>
-            <Options snapshot={snap()} tape={data().tape} date={dates()[b()]} connected={local()}/>
+            <Options session={session} snapshot={snap()} tape={data().tape} date={dates()[b()]} connected={local()}/>
           </If>
           <If when={page() === "资金流水"}>
             <View class="rounded-xl bg-white p-5">
