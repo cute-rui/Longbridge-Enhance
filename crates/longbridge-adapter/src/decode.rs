@@ -55,7 +55,10 @@ pub fn is_option(symbol: &str) -> bool {
 
 pub fn positions(payload: &Value) -> Result<Vec<&Value>> {
     let mut rows = Vec::new();
-    let channels=payload.get("list").or_else(||payload.get("channels")).ok_or(Contract)?;
+    let channels = payload
+        .get("list")
+        .or_else(|| payload.get("channels"))
+        .ok_or(Contract)?;
     for channel in channels.as_array().ok_or(Contract)? {
         let entries = channel
             .get("positions")

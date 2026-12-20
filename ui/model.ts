@@ -25,7 +25,9 @@ export type Contract = {
   multiplier:number|null; size:number|null; paid:number|null; iv:number|null; percentile:number|null; at:number|null; greeks:Greeks|null;
 };
 export type Overview = {
-  tape?:{contracts:Record<string,Contract>;probe:string|null;expiries:boolean|null;chain:boolean|null}|null;
+  initial:{cash:number;net:number;at:number;options:number;hhi:number|null};
+  options:number; count:number;
+  tape?:{financing?:{initial:number|null;maintenance:number|null;call:number|null;remaining:number|null};contracts:Record<string,Contract>;probe:string|null;expiries:boolean|null;chain:boolean|null}|null;
   snapshot: { at:number; benchmark:number|null; currency: string; net: number; cash: number; buying_power: number | null; positions: Holding[] };
   report: Report | null;
   change: number;

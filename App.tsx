@@ -4,7 +4,7 @@ import { Input } from "nsh/base";
 import { Desk, PerformanceChart, Workspace } from "enhance-native";
 import { amount, overview, performance, connection, instant, flowLabel, type Health, type Overview } from "./ui/model";
 
-import { Action, Row } from "./ui/controls";
+import { Action, Field, Row } from "./ui/controls";
 import { DecisionPage, MemoryPage } from "./ui/journal";
 import { Market } from "./ui/market";
 import { Assistant } from "./ui/assistant";
@@ -43,6 +43,7 @@ function App() {
     data.set(updated);
     updateCalendar();
     custom.set(false);
+    presetChoice.set(-1);
     page.set("今日简报");
   };
   const ask = () => {
@@ -67,6 +68,15 @@ function App() {
   const restore = signal("");
   const compact = signal(false);
   const custom = signal(false);
+  const startDay=signal("");
+  const endDay=signal("");
+  const dateWarning=signal("");
+  const presetChoice=signal(-1);
+  const chooseDates=()=>{
+    const range=JSON.parse(session.indices(local(),startDay(),endDay()));
+    dateWarning.set(range?"":"日期范围无效或可用快照少于两份。");
+    if(range)setRange(range[0],range[1]);
+  };
   let selected = false;
   let polls = 0;
   const poll = setInterval(() => {
@@ -80,7 +90,7 @@ function App() {
       selected = true;
       source(true);
     } else if (changed && local()) {
-      const updated = read(custom() ? data().start : -1, custom() ? data().end : -1);
+      const updated = read(custom() ? data().start : presetChoice(), custom() ? data().end : -1);
       if (updated) data.set(updated);
       else source(false);
     }
@@ -89,16 +99,20 @@ function App() {
   const a = () => data().start;
   const b = () => data().end;
   const setRange = (from: number, to: number) => {
-    if (from >= 0 && from < to && to < data().dates.length) data.set(read(from, to) ?? data());
+    if (from >= 0 && from < to && to < data().count) {
+      data.set(read(from, to) ?? data());
+      startDay.set(dates()[0]);endDay.set(dates()[1]);dateWarning.set("");
+    }
   };
   const preset = (from: number) => {
     custom.set(false);
+    presetChoice.set(from);
     data.set(read(from) ?? data());
   };
   const openFrame = (index:number) => {
     if (index == null) return;
     const previous = read(Math.max(0,index-20),index);
-    if (previous) {data.set(previous);custom.set(true);page.set("今日简报");}
+    if (previous) {data.set(previous);startDay.set(previous.dates[0]);endDay.set(previous.dates[1]);custom.set(true);page.set("今日简报");}
   };
   const snap = () => data().snapshot;
   const report = () => data().report;
@@ -117,7 +131,7 @@ function App() {
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
         <Scroll class="flex-1"><View class="gap-1">
-        {["今日简报","我的持仓","资金流水","期权组合","风险中心","风险日历","市场与自选","策略实验室","投资记忆","决策复盘","行为与对账","AI 报告","连接与备份"].map(label =>
+        {["今日简报","账户资产","我的持仓","资金流水","期权组合","风险中心","风险日历","市场与自选","策略实验室","投资记忆","决策复盘","行为与对账","AI 报告","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
         </View></Scroll>
         <If when={health().count > 0}>
@@ -130,21 +144,29 @@ function App() {
         <View class={compact()?"px-4 py-3 gap-2":"px-6 py-5 gap-4"}>
           <View class="flex-row items-center justify-between">
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
-            <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
+            <Text class="text-xs text-[#566d7b]">{dates()[0] + "   —   " + dates()[1]}</Text>
           </View>
           <If when={page() !== "行为与对账" && page() !== "风险日历" && page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合" && page() !== "策略实验室" && page() !== "AI 报告"}>
           <View class="flex-row items-center gap-1">
             <Action label="上次查看" run={() => preset(-1)} active={!custom() && a() === data().visit}/>
             <If when={data().close != null}><Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/></If>
             <Action label="全部记录" run={() => preset(0)} active={!custom() && a() === 0}/>
-            <Action label="自定义" run={() => custom.set(true)} active={custom()}/>
+            <Action label="自定义" run={() => {custom.set(true);startDay.set(dates()[0]);endDay.set(dates()[1]);dateWarning.set("");}} active={custom()}/>
           </View>
           <If when={custom()}>
+            <View class="gap-1 rounded-lg bg-white p-3">
+            <View class="flex-row gap-2 items-end">
+              <Field label="起始日 UTC" value={startDay()} edit={v=>startDay.set(v)}/>
+              <Field label="截止日 UTC" value={endDay()} edit={v=>endDay.set(v)}/>
+              <Action label="应用日期" run={chooseDates} active/>
+            </View>
+            <Text class="text-xs text-[#637885]">{dateWarning()||instant(data().initial.at)+" → "+instant(snap().at)}</Text>
             <View class="flex-row items-center gap-1 bg-white p-2 rounded-lg">
               <Action label="前移起点" run={() => setRange(a()-1,b())}/>
               <Action label="后移起点" run={() => setRange(a()+1,b())}/>
               <Action label="前移终点" run={() => setRange(a(),b()-1)}/>
               <Action label="后移终点" run={() => setRange(a(),b()+1)}/>
+            </View>
             </View>
           </If>
           </If>
@@ -228,6 +250,12 @@ function App() {
               <Text class="text-xs text-[#748990]">期初归一为 100，按期末入出金调整组合收益</Text>
             </View>
             <View class="bg-white rounded-xl p-5">
+              <Text class="font-semibold text-[#102f3c] mb-2">风险变化</Text>
+              <Row label="期权合约种类" value={data().initial.options+"  →  "+data().options}/>
+              <Row label="持仓集中度 · HHI" value={(data().initial.hhi?.toFixed(3)??"未知")+"  →  "+(data().concentration.hhi?.toFixed(3)??"未知")}/>
+              <Row label="区间最大回撤" value={data().drawdown==null?"暂无数据":(100*Number(data().drawdown)).toFixed(2)+"%"}/>
+            </View>
+            <View class="bg-white rounded-xl p-5">
               <Text class="font-semibold text-[#102f3c] mb-2">收益归因</Text>
               <Row label="股票与 ETF" value={amount(report()?.equity,true)}/>
               <Row label="期权" value={amount(report()?.options,true)}/>
@@ -235,6 +263,19 @@ function App() {
               <Row label="交易费用" value={amount(report()?.fees,true)}/>
               <Row label="汇率变化" value={amount(report()?.fx,true)}/>
               <Row label="未解释差额" value={amount(report()?.residual,true)}/>
+            </View>
+          </If>
+          <If when={page() === "账户资产"}>
+            <View class="bg-white p-5 gap-1 rounded-xl">
+              <Text class="font-semibold text-[#102f3c]">账户余额 · {snap().currency}</Text>
+              <Row label="期初 / 期末净资产" value={amount(data().initial.net)+"  →  "+amount(snap().net)}/>
+              <Row label="期初 / 期末现金" value={amount(data().initial.cash)+"  →  "+amount(snap().cash)}/>
+              <Row label="购买力" value={amount(snap().buying_power)}/>
+              <Row label="初始保证金" value={amount(data().tape?.financing?.initial)}/>
+              <Row label="维持保证金" value={amount(data().tape?.financing?.maintenance)}/>
+              <Row label="追缴保证金" value={amount(data().tape?.financing?.call)}/>
+              <Row label="剩余融资额度" value={amount(data().tape?.financing?.remaining)}/>
+              <Text class="text-xs text-[#637885]">账户快照 {instant(snap().at)} · 余额与保证金采用账户接口的报告币种。</Text>
             </View>
           </If>
           <If when={page() === "我的持仓"}>
@@ -251,7 +292,7 @@ function App() {
           <If when={page() === "策略实验室"}><Strategy data={data()} real={local()} session={session}/></If>
           <If when={page() === "风险中心"}><Risk data={data()} session={session} real={local()}/></If>
           <If when={page() === "期权组合"}>
-            <Options session={session} snapshot={snap()} tape={data().tape} date={dates()[b()]} connected={local()}/>
+            <Options session={session} snapshot={snap()} tape={data().tape} date={dates()[1]} connected={local()}/>
           </If>
           <If when={page() === "资金流水"}>
             <View class="rounded-xl bg-white p-5">
@@ -282,6 +323,7 @@ function App() {
           <View>
             <Row label="现金" value={amount(snap().cash)}/>
             <Row label="购买力" value={amount(snap().buying_power)}/>
+            <If when={local()}><Row label="维持保证金" value={amount(data().tape?.financing?.maintenance)}/></If>
             <Row label="最大单项占比" value={data().largest == null ? "暂无数据" : ((data().largest ?? 0)*100).toFixed(1)+"%"}/>
           </View>
           <View class="mt-3 rounded-xl p-4 bg-[#edf7f4] gap-2">

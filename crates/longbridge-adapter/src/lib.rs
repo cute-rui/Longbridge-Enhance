@@ -171,10 +171,12 @@ impl Feed {
             .collect();
         let snapshot = decode::snapshot(at, &balances, &positions, &fresh)?;
         let mut contracts = self.derivatives(&options, &positions, &fresh).await;
-        let account=&balances[0];
-        contracts.financing=derivatives::Financing{
-            initial:decode::money(&account["init_margin"]),maintenance:decode::money(&account["maintenance_margin"]),
-            call:decode::money(&account["margin_call"]),remaining:decode::money(&account["remaining_finance_amount"]),
+        let account = &balances[0];
+        contracts.financing = derivatives::Financing {
+            initial: decode::money(&account["init_margin"]),
+            maintenance: decode::money(&account["maintenance_margin"]),
+            call: decode::money(&account["margin_call"]),
+            remaining: decode::money(&account["remaining_finance_amount"]),
         };
         let flows = if let Some(start) = last {
             let iso = |t| {
@@ -233,28 +235,42 @@ pub async fn identity() -> Result<Option<String>> {
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[tokio::test]
-    async fn synthetic_process_disconnect_keeps_completed_snapshots_and_can_restart(){
-        for _ in 0..2{
-            let mut child=tokio::process::Command::new(if cfg!(windows){"python"}else{"python3"});
-            child.arg(concat!(env!("CARGO_MANIFEST_DIR"),"/../../fixtures/broker.py")).kill_on_drop(true);
-            let mut feed=Feed(Bridge::open(child).await.unwrap(),None);
-            let update=feed.refresh(Some(1735776000)).await.unwrap();
+    async fn synthetic_process_disconnect_keeps_completed_snapshots_and_can_restart() {
+        for _ in 0..2 {
+            let mut child =
+                tokio::process::Command::new(if cfg!(windows) { "python" } else { "python3" });
+            child
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../fixtures/broker.py"
+                ))
+                .kill_on_drop(true);
+            let mut feed = Feed(Bridge::open(child).await.unwrap(), None);
+            let update = feed.refresh(Some(1735776000)).await.unwrap();
             assert!(update.streaming);
             assert!(!update.option_quotes);
-            assert_eq!(update.watchlist,["INDEX.US"]);
-            assert_eq!(update.contracts.financing.maintenance,Some(500));
-            assert_eq!(update.snapshot.net,150000);
-            assert_eq!(update.flows.unwrap()[0].amount,5000);
-            assert_eq!(update.snapshot.positions[0].value,Some(100000));
-            assert_eq!(update.snapshot.positions[1].value,None);
-            assert_eq!(update.contracts.contracts["DEMO250207P45000.US"].right.as_deref(),Some("Put"));
-            assert_eq!(feed.daily("DEMO.US",None).await.unwrap()[0].close,99.);
+            assert_eq!(update.watchlist, ["INDEX.US"]);
+            assert_eq!(update.contracts.financing.maintenance, Some(500));
+            assert_eq!(update.snapshot.net, 150000);
+            assert_eq!(update.flows.unwrap()[0].amount, 5000);
+            assert_eq!(update.snapshot.positions[0].value, Some(100000));
+            assert_eq!(update.snapshot.positions[1].value, None);
+            assert_eq!(
+                update.contracts.contracts["DEMO250207P45000.US"]
+                    .right
+                    .as_deref(),
+                Some("Put")
+            );
+            assert_eq!(feed.daily("DEMO.US", None).await.unwrap()[0].close, 99.);
             feed.tick().await.unwrap();
-            assert!(feed.marks().iter().any(|m|m["symbol"]=="DEMO.US"&&m["price"]=="101"));
-            assert_eq!(feed.tick().await,Err(FeedError::Offline));
+            assert!(feed
+                .marks()
+                .iter()
+                .any(|m| m["symbol"] == "DEMO.US" && m["price"] == "101"));
+            assert_eq!(feed.tick().await, Err(FeedError::Offline));
         }
     }
 }

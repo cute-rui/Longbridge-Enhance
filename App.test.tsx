@@ -19,10 +19,13 @@ test("keeps private quotes separate and allows custom ranges", async () => {
   const app = await open("./App.tsx", {width: 1200, height: 800});
   await app.press("全部记录");
   await app.press("自定义");
+  await app.press("应用日期");
   await app.press("后移起点");
   await app.press("前移终点");
   await app.press("市场与自选");
   expect(app.texts()).toContain("演示空间不展示个人自选。连接长桥后切换到账户查看。");
+  await app.press("账户资产");
+  expect(app.texts()).toContain("剩余融资额度");
   await app.press("连接与备份");
   expect(app.texts()).toContain("创建加密备份");
 });

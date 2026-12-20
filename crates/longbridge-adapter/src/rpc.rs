@@ -186,13 +186,14 @@ pub(super) fn command() -> Command {
 
 impl Bridge {
     pub async fn connect() -> Result<Self> {
-        let mut cli=command();
+        let mut cli = command();
         cli.arg("serve");
         Self::open(cli).await
     }
 
-    pub(super) async fn open(mut cli:Command)->Result<Self>{
-        let mut process = cli.stdin(Stdio::piped())
+    pub(super) async fn open(mut cli: Command) -> Result<Self> {
+        let mut process = cli
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .map_err(|_| FeedError::MissingCli)?;
