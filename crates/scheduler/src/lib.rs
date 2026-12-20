@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
 mod notes;
+mod paper;
 use chrono::Utc;
 use codex_adapter::CodexManager;
 use enhance_engine::{dashboard, ledger::History};
@@ -325,6 +326,7 @@ async fn online(
                     let old=if corrected{&[][..]}else{s.notes.series.get(&name).map(Vec::as_slice).unwrap_or_default()};
                     if let Some(merged)=enhance_engine::market::merge(old,&rows){
                         s.notes.series.insert(name,merged);
+                        if requests.is_empty() && !s.notes.shadows.is_empty(){s.notes.advance(Some(&profile));}
                         db.put(&profile,"market","daily",&s.notes.series).map_err(|_|FeedError::Contract)?;
                     }
                 }

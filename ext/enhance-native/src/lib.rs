@@ -18,8 +18,8 @@ pub struct Desk;
 #[module]
 impl Desk {
     /// Route an on-device question without sending its text to a service.
-    pub fn route(question:String)->String{
-        let (page,reply)=enhance_engine::gateway::intent(&question);
+    pub fn route(question: String) -> String {
+        let (page, reply) = enhance_engine::gateway::intent(&question);
         serde_json::json!({"page":page,"reply":reply}).to_string()
     }
 
@@ -74,6 +74,11 @@ impl Workspace {
     /// Read a local snapshot range. This never substitutes synthetic records.
     pub fn overview(&self, from: i32, to: i32) -> String {
         self.inner.view(from, to).unwrap_or_default().to_string()
+    }
+
+    /// Study a draft or explicitly operate a simulation. No real order interface exists.
+    pub fn strategy(&self,real:bool,request:String)->String{
+        self.inner.strategy(real,&request).to_string()
     }
 
     /// Apply an explicit local journal edit or read the current version.
