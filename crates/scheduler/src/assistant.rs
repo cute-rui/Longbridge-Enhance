@@ -1,6 +1,6 @@
 use super::*;
 use chrono::Local;
-use codex_adapter::{AnalysisRequest, Error, Mode};
+use codex_adapter::{AnalysisRequest, Error, Mode,Provider};
 use enhance_engine::gateway::Catalog;
 use tokio::sync::watch;
 
@@ -10,6 +10,7 @@ pub(super) struct Assistant {
     attempted: String,
     phase: &'static str,
     job: Option<(Mode, Option<String>)>,
+    provider:Option<Provider>,
     stop: Option<watch::Sender<bool>>,
     size: usize,
     result: Option<Value>,
@@ -30,9 +31,10 @@ impl Assistant {
             let _ = stop.send(true);
         }
         self.job = None;
+        self.provider=None;
     }
     pub(super) fn status(&self) -> Value {
-        json!({"auto":self.enabled,"state":self.phase,"bytes":self.size,"result":self.result,
+        json!({"providers":Provider::list(),"auto":self.enabled,"state":self.phase,"bytes":self.size,"result":self.result,
             "busy":self.job.is_some()||self.stop.is_some(),"archive":self.archive})
     }
 }
@@ -100,7 +102,9 @@ impl Desktop {
                 if s.assistant.stop.is_some() || s.assistant.job.is_some() {
                     return None;
                 }
-                let model = (!param.is_empty()).then(|| param.to_string());
+                let provider=if let Some(channel)=param.strip_prefix("api/"){Some(Provider::configured(channel)?)}else{None};
+                let model=provider.as_ref().map(|p|p.model.clone()).or_else(||(!param.is_empty()).then(||param.to_string()));
+                s.assistant.provider=provider;
                 s.assistant.job = Some((mode, model));
                 s.assistant.phase = "queued";
                 Some(json!(true))
@@ -110,6 +114,7 @@ impl Desktop {
 }
 
 struct Task {
+    provider:Option<Provider>,
     req: AnalysisRequest,
     profile: String,
     key: String,
@@ -144,12 +149,13 @@ fn take(s: &mut State, dir: &Path, date: &str) -> Option<Task> {
         }
         (Mode::Brief, None)
     };
+    let provider=s.assistant.provider.take();
     let key = format!(
-        "{}-{}-{:?}-{}",
+        "{}-{}-{:?}-{}-{}-{}",
         snapshot,
         s.account.last_visit.unwrap_or_default(),
         mode,
-        model.as_deref().unwrap_or("default")
+        provider.as_ref().map_or("Codex",|p|p.name),model.as_deref().unwrap_or("default"),s.notes.journal.revision
     );
     if let Some(report) = db.get::<Value>(profile, "report", &key).ok()? {
         s.assistant.result = Some(report);
@@ -166,6 +172,7 @@ fn take(s: &mut State, dir: &Path, date: &str) -> Option<Task> {
     s.assistant.phase = "analyzing";
     s.assistant.result = None;
     Some(Task {
+        provider,
         profile: profile.clone(),
         key,
         date: date.to_owned(),
@@ -244,7 +251,7 @@ pub(super) async fn run(root: &Path, state: Shared) {
         else {
             continue;
         };
-        let outcome = match CodexManager::connect(&dir).await {
+        let outcome = if let Some(provider)=&task.provider{provider.analyze(&task.req,task.cancel.clone()).await}else{match CodexManager::connect(&dir).await {
             Ok(mut manager) => {
                 manager
                     .analyze(&task.req, task.cancel.clone(), |n| {
@@ -255,7 +262,7 @@ pub(super) async fn run(root: &Path, state: Shared) {
                     .await
             }
             Err(e) => Err(e),
-        };
+        }};
         if let Ok(mut s) = state.lock() {
             if finish(&mut s, &task, outcome).is_err() {
                 s.assistant.phase = "storage";

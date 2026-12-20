@@ -88,6 +88,10 @@ pub struct AnalysisRequest {
 }
 
 impl AnalysisRequest {
+    pub(super) fn instructions(&self)->String{
+        let rules="Only use supplied datasets. Return an empty comment on data blocks. FACT for portfolio.summary, portfolio.positions, portfolio.cash_flow, market.quote, market.candles, market.events and decision.history. SCENARIO for risk.stress_test and options.payoff. Use CALCULATION for other metrics. For INFERENCE or SUGGESTION use component text and one code from review_concentration, review_attribution, check_coverage, review_thesis. No numbers or prose in comments.";
+        format!("{SKILL}\n{rules}")
+    }
     pub fn prompt(&self) -> String {
         let task = match self.mode {
             Mode::Quick => "选择最相关的概览。",
@@ -132,10 +136,9 @@ impl CodexManager {
         if !closed(&config["config"], &mcp) {
             return Err(Error::UnsafeConfig);
         }
-        let rules="Only use the supplied datasets. For facts, calculations and scenarios return an empty comment. Facts: portfolio.summary, portfolio.positions, portfolio.cash_flow, market.quote, market.candles, decision.history. Use CALCULATION for all other calculated metrics. For inferences or suggestions use component text and one comment code from review_concentration, review_attribution, check_coverage, review_thesis. Never put numbers or prose in a comment.";
         let params = json!({"cwd":req.directory,"sandbox":"read-only","approvalPolicy":"never","ephemeral":true,
             "model":req.model,"modelProvider":"openai","dynamicTools":req.catalog.tools(),
-            "baseInstructions":format!("{SKILL}\n{rules}")});
+            "baseInstructions":req.instructions()});
         let thread = self.request("thread/start", params).await?;
         if !verify_thread(&thread) {
             return Err(Error::UnsafeConfig);
