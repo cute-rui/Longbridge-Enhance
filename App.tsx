@@ -9,6 +9,7 @@ import { DecisionPage, MemoryPage } from "./ui/journal";
 import { Market } from "./ui/market";
 import { Assistant } from "./ui/assistant";
 import { Strategy } from "./ui/strategy";
+import { Calendar, type Timeline } from "./ui/calendar";
 import { Risk } from "./ui/risk";
 import { Options } from "./ui/options";
 
@@ -21,6 +22,11 @@ function App() {
   const health = signal<Health>(JSON.parse(session.status()));
   const local = signal(false);
   const data = signal(overview());
+  const events = signal<Timeline>(JSON.parse(session.timeline(false,"")));
+  const updateCalendar = () => {
+    const value = JSON.parse(session.timeline(local(),""));
+    if(value) events.set(value);
+  };
   const read = (from = -1, to = -1): Overview | null => local()
     ? JSON.parse(session.overview(from, to)) : overview(from, to);
   const source = (account: boolean) => {
@@ -34,6 +40,7 @@ function App() {
       return;
     }
     data.set(updated);
+    updateCalendar();
     custom.set(false);
     page.set("今日简报");
   };
@@ -58,10 +65,14 @@ function App() {
   const sidebar = signal(true);
   const custom = signal(false);
   let selected = false;
+  let polls = 0;
   const poll = setInterval(() => {
     const next: Health = JSON.parse(session.status());
     const changed = next.revision !== health().revision;
+    const switched = next.workspace !== health().workspace;
     health.set(next);
+    if(switched && local()) {source(next.count>0);selected=next.count>0;return;}
+    if(changed || ++polls % 10 === 0) updateCalendar();
     if (next.count && !selected) {
       selected = true;
       source(true);
@@ -103,7 +114,7 @@ function App() {
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
         <Scroll class="flex-1"><View class="gap-1">
-        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","策略实验室","投资记忆","决策复盘","AI 报告","连接与备份"].map(label =>
+        {["今日简报","我的持仓","资金流水","期权组合","风险中心","风险日历","市场与自选","策略实验室","投资记忆","决策复盘","AI 报告","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
         </View></Scroll>
         <If when={health().count > 0}>
@@ -118,7 +129,7 @@ function App() {
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
             <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
           </View>
-          <If when={page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合" && page() !== "策略实验室" && page() !== "AI 报告"}>
+          <If when={page() !== "风险日历" && page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合" && page() !== "策略实验室" && page() !== "AI 报告"}>
           <View class="flex-row items-center gap-1">
             <Action label="上次查看" run={() => preset(-1)} active={!custom() && a() === data().visit}/>
             <If when={data().close != null}><Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/></If>
@@ -133,6 +144,9 @@ function App() {
               <Action label="后移终点" run={() => setRange(a(),b()+1)}/>
             </View>
           </If>
+          </If>
+          <If when={page() === "风险日历"}>
+            <Calendar session={session} real={local()} timeline={events()} update={v=>events.set(v)}/>
           </If>
           <If when={page() === "AI 报告"}>
             <Assistant session={session} real={local()} health={health()}/>
@@ -249,6 +263,14 @@ function App() {
             <Text class="font-semibold text-[#006356]">数据来源</Text>
             <Text class="text-sm text-[#42576a]">{local() ? "Longbridge · " + instant(health().asOf) : "合成持仓及基准，仅供体验。"}</Text>
           </View>
+          <Action label="接下来 14 天" run={()=>{updateCalendar();page.set("风险日历");}}/>
+          <Scroll class="flex-1"><View class="gap-3">
+            {events().events.slice(0,4).map(e=><View class="gap-1">
+              <Text class="text-xs text-[#637885]">{e.day.slice(5)+"   "+e.subject}</Text>
+              <Text class={e.due?"text-sm font-semibold text-[#98601f]":"text-sm text-[#42576a]"}>{e.title}</Text>
+            </View>)}
+            <If when={local() && events().synced<events().total}><Text class="text-xs text-[#98601f]">日历来源不完整</Text></If>
+          </View></Scroll>
         </View>
       </If>
     </View>

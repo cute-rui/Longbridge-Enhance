@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
 mod assistant;
-mod timeline;
 mod notes;
 mod paper;
+mod timeline;
 use chrono::Utc;
 use codex_adapter::CodexManager;
 use enhance_engine::{dashboard, ledger::History};
@@ -35,7 +35,7 @@ struct State {
     option_quotes: bool,
     backed_up: Option<bool>,
     revision: u32,
-    workspace:u32,
+    workspace: u32,
 }
 
 impl State {
@@ -52,8 +52,8 @@ impl State {
         self.option_quotes = false;
         self.assistant.cancel();
         self.assistant = assistant::Assistant::load(db, profile)?;
-        self.workspace=self.workspace.wrapping_add(1);
-        history.last_close=notes.schedule.close(&history);
+        self.workspace = self.workspace.wrapping_add(1);
+        history.last_close = notes.schedule.close(&history);
         self.notes = notes;
         self.marks = marks;
         self.account = history;
@@ -87,7 +87,7 @@ impl State {
                 .extend(entries),
             None => self.account.missing_book_at.push(at),
         }
-        self.account.last_close=self.notes.schedule.close(&self.account);
+        self.account.last_close = self.notes.schedule.close(&self.account);
         self.marks = update.marks;
         self.watchlist = update.watchlist;
         self.streaming = update.streaming;
@@ -232,7 +232,7 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
         }
     }
     let assistant = assistant::run(&root, shared.clone());
-    let events=timeline::sync(shared.clone());
+    let events = timeline::sync(shared.clone());
     let broker = async {
         let mut delay = 2;
         loop {
@@ -258,7 +258,7 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
             }
         }
     };
-    tokio::join!(assistant, broker,events);
+    tokio::join!(assistant, broker, events);
 }
 
 fn at_least_an_hour(stamp: i64) -> bool {

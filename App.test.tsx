@@ -80,3 +80,12 @@ test("demo mode cannot submit a cloud request", async () => {
   expect(app.texts()).toContain("演示空间不会调用云端。连接账户后可预览脱敏内容。");
   expect(app.texts().includes("分析最新快照")).toBe(false);
 });
+
+test("shows expiry reminders with explicit data provenance", async () => {
+  const app = await open("./App.tsx", {width: 1280, height: 1000});
+  await app.press("接下来 14 天");
+  expect(app.texts()).toContain("未来 14 天及到期提醒");
+  expect(app.texts()).toContain("需要检查");
+  await app.press("保存提醒");
+  expect(app.texts()).toContain("已更新提醒");
+});

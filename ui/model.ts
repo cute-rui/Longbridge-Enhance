@@ -64,6 +64,7 @@ export type Health = {
   streaming: boolean;
   options: boolean;
   revision: number;
+  workspace: number;
   backup: boolean | null;
   marks: Quote[];
   watchlist: string[];

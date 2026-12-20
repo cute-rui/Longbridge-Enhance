@@ -28,7 +28,10 @@ impl Read<'_> {
     fn message(&self, id: u64) -> Value {
         let (method, params) = match self {
             Self::Initialize => ("initialize", json!({})),
-            Self::Days(market,start,end)=>("quote.trading_days",json!({"market":market,"start":start,"end":end})),
+            Self::Days(market, start, end) => (
+                "quote.trading_days",
+                json!({"market":market,"start":start,"end":end}),
+            ),
             Self::Balance => ("trade.account_balance", json!({})),
             Self::Positions => ("trade.stock_positions", json!({})),
             Self::Cash(a, b) => ("trade.cash_flow", json!({"start":a,"end":b})),
