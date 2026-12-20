@@ -5,6 +5,7 @@ export type Holding = {
   symbol: string;
   kind: "Stock" | "Etf" | "Option";
   units: string;
+  conversion?:{native:string;rate_nano:number}|null;
   value: number | null;
   basis: number | null;
 };

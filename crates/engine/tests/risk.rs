@@ -30,12 +30,12 @@ fn one_year_gain_and_incomplete_exposure() {
 }
 
 #[test]
-fn position_scenarios_do_not_open_leverage(){
+fn position_scenarios_do_not_open_leverage() {
     use enhance_engine::risk::allocation;
-    let h=enhance_engine::demo::history();
-    let frame=&h.snapshots[0];
-    assert!(allocation(frame,"DEMO.US",1.,0.).is_none());
-    let flat=allocation(frame,"DEMO.US",0.,0.).unwrap();
-    assert_eq!(flat["cash"],frame.cash+frame.positions[0].value.unwrap());
-    assert!(allocation(frame,"DEMO-C",0.,0.).is_none());
+    let h = enhance_engine::demo::history();
+    let frame = &h.snapshots[0];
+    assert!(allocation(frame, "DEMO.US", 1., 0.).is_none());
+    let flat = allocation(frame, "DEMO.US", 0., 0.).unwrap();
+    assert_eq!(flat["cash"], frame.cash + frame.positions[0].value.unwrap());
+    assert!(allocation(frame, "DEMO-C", 0., 0.).is_none());
 }

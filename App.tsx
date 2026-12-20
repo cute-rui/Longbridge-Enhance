@@ -283,7 +283,8 @@ function App() {
               <Text class="text-lg text-[#102f3c] font-semibold">{p.symbol}</Text>
               <Row label="持有数量" value={p.units}/>
               <Row label="市值" value={amount(p.value)}/>
-              <Row label="总成本" value={amount(p.basis)}/>
+              <Row label={p.conversion?"总成本 · 按快照汇率折算":"总成本"} value={amount(p.basis)}/>
+              <If when={p.conversion}>{c=><Row label={c().native+" → "+snap().currency} value={(c().rate_nano/1e9).toFixed(6)}/>}</If>
               <Row label="浮动盈亏" value={amount(p.basis == null || p.value == null ? null : p.value - p.basis,true)}/>
             </View>)}
           </If>

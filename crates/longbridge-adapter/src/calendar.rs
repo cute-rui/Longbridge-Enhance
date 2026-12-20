@@ -176,9 +176,17 @@ impl Schedule {
     }
 
     /// Only admit a current-day bar after a known regular or half-session close.
-    pub fn closed_today(&self,symbol:&str,now:i64)->bool{
-        let market=if symbol.ends_with(".US"){"US"}else if symbol.ends_with(".HK"){"HK"}else{return false;};
-        self.sessions.iter().any(|(m,d,close)|m==market&&Some(*d)==today(market,now)&&now>=*close+300)
+    pub fn closed_today(&self, symbol: &str, now: i64) -> bool {
+        let market = if symbol.ends_with(".US") {
+            "US"
+        } else if symbol.ends_with(".HK") {
+            "HK"
+        } else {
+            return false;
+        };
+        self.sessions.iter().any(|(m, d, close)| {
+            m == market && Some(*d) == today(market, now) && now >= *close + 300
+        })
     }
 
     /// Require an observed account frame within five minutes after the latest prior close.
@@ -291,8 +299,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.events.len(), 2);
-        assert!(!s.closed_today("DEMO.US",s.sessions[0].2-1));
-        assert!(s.closed_today("DEMO.US",s.sessions[0].2+300));
+        assert!(!s.closed_today("DEMO.US", s.sessions[0].2 - 1));
+        assert!(s.closed_today("DEMO.US", s.sessions[0].2 + 300));
         assert_eq!(
             s.sessions[0].2,
             from.and_hms_opt(17, 0, 0).unwrap().and_utc().timestamp()

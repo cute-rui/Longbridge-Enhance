@@ -210,23 +210,46 @@ pub fn shock(positions: &[Holding], target: Option<&str>, move_pct: f64) -> Opti
 }
 
 /// Small, local what-if. Sizing never creates orders, shorts or borrowing.
-pub fn allocation(snapshot:&Snapshot,symbol:&str,weight:f64,fx_percent:f64)->Option<serde_json::Value>{
-    if snapshot.net<=0||!(0.0..=1.).contains(&weight)||!(-100.0..=100.).contains(&fx_percent){return None;}
-    let mut matches=snapshot.positions.iter().filter(|p|p.symbol==symbol&&p.kind!=Kind::Option);
-    let selected=matches.next()?;
-    if matches.next().is_some(){return None;}
-    let old=selected.value?;
-    let desired=(weight*snapshot.net as f64).round() as i64;
-    let change=desired.checked_sub(old)?;
-    let cash=snapshot.cash.checked_sub(change)?;
-    if old<0||cash<0{return None;}
-    let mut converted=0_i128;
-    for entry in &snapshot.positions{
-        if entry.conversion.is_some(){
-            converted+=i128::from(if entry.symbol==symbol{desired}else{entry.value?});
+pub fn allocation(
+    snapshot: &Snapshot,
+    symbol: &str,
+    weight: f64,
+    fx_percent: f64,
+) -> Option<serde_json::Value> {
+    if snapshot.net <= 0 || !(0.0..=1.).contains(&weight) || !(-100.0..=100.).contains(&fx_percent)
+    {
+        return None;
+    }
+    let mut matches = snapshot
+        .positions
+        .iter()
+        .filter(|p| p.symbol == symbol && p.kind != Kind::Option);
+    let selected = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    let old = selected.value?;
+    let desired = (weight * snapshot.net as f64).round() as i64;
+    let change = desired.checked_sub(old)?;
+    let cash = snapshot.cash.checked_sub(change)?;
+    if old < 0 || cash < 0 {
+        return None;
+    }
+    let mut converted = 0_i128;
+    for entry in &snapshot.positions {
+        if entry.conversion.is_some() {
+            converted += i128::from(if entry.symbol == symbol {
+                desired
+            } else {
+                entry.value?
+            });
         }
     }
-    let impact=snapshot.complete_marks.then(||(converted as f64*fx_percent/100.).round() as i64);
-    Some(serde_json::json!({"difference":change,"cash":cash,"fx":impact,
-        "original":old as f64/snapshot.net as f64,"after":desired as f64/snapshot.net as f64}))
+    let impact = snapshot
+        .complete_marks
+        .then(|| (converted as f64 * fx_percent / 100.).round() as i64);
+    Some(
+        serde_json::json!({"difference":change,"cash":cash,"fx":impact,
+        "original":old as f64/snapshot.net as f64,"after":desired as f64/snapshot.net as f64}),
+    )
 }

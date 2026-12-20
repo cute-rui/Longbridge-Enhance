@@ -12,6 +12,12 @@ export function Risk(props:{data:Overview;session:Workspace;real:boolean}) {
   const stats = () => props.data.risk;
   const symbol = signal("");
   const move = signal("-5");
+  const target=signal("20");
+  const fx=signal("-2");
+  const sizing=computed<{difference:number;original:number;after:number;cash:number;fx:number|null}|null>(()=>{
+    if(!symbol()||![target(),fx()].every(v=>v.trim()&&Number.isFinite(Number(v))))return null;
+    return JSON.parse(Desk.allocation(JSON.stringify(props.data.snapshot),symbol(),Number(target())/100,Number(fx())));
+  });
   const test = computed<{impact_minor:number;included:number;excluded:number}|null>(() => {
     const value=Number(move());
     if (!move().trim() || !Number.isFinite(value)) return null;
@@ -34,14 +40,30 @@ export function Risk(props:{data:Overview;session:Workspace;real:boolean}) {
     <View class="bg-white rounded-xl p-5">
       <Text class="text-lg font-semibold text-[#102f3c]">压力测试</Text>
       <Text class="text-sm text-[#637885] py-2">股票和 ETF 按市值线性估算。未定价仓位与期权不纳入。</Text>
-      <View class="flex-row gap-2 items-center">
-        <Field label="价格变化（%）" value={move()} edit={v=>move.set(v)}/>
+      <Field label="价格变化（%）" value={move()} edit={v=>move.set(v)}/>
+      <View class="flex-row flex-wrap gap-1 items-center">
         <Action label="全部" active={!symbol()} run={()=>symbol.set("")}/>
-        {props.data.snapshot.positions.filter(p=>p.kind!=="Option").slice(0,2).map(p=>
+        {props.data.snapshot.positions.filter(p=>p.kind!=="Option").map(p=>
           <Action label={p.symbol} active={symbol()===p.symbol} run={()=>symbol.set(p.symbol)}/>)}
       </View>
       <Row label="模拟市值变化" value={test() ? amount(Math.round(test()!.impact_minor),true) : "不可计算"}/>
       <Row label="已纳入 / 已排除" value={test() ? test()!.included+" / "+test()!.excluded : "—"}/>
+    </View>
+    <View class="bg-white rounded-xl p-5 gap-2">
+      <Text class="text-lg font-semibold text-[#102f3c]">调整仓位与汇率情景</Text>
+      <If when={!!symbol()} else={<Text class="text-sm text-[#637885]">请在上方选择一只股票或 ETF，查看调整后的现金余额和汇率影响。</Text>}>
+        <View class="flex-row gap-2">
+          <Field label={symbol()+" 目标权重 %"} value={target()} edit={v=>target.set(v)}/>
+          <Field label="外币相对报告币种变化 %" value={fx()} edit={v=>fx.set(v)}/>
+        </View>
+        <If when={sizing()} else={<Text class="text-sm text-[#98601f]">请核对可用估值、现金和输入范围。情景不使用融资或卖空。</Text>}>{s=><View>
+          <Row label="当前 / 模拟权重" value={pct(s().original)+" / "+pct(s().after)}/>
+          <Row label="净增持市值" value={amount(s().difference,true)}/>
+          <Row label="调整后现金" value={amount(s().cash)}/>
+          <Row label="换算持仓的汇率影响" value={amount(s().fx,true)}/>
+          <Text class="text-xs text-[#637885]">忽略佣金与交易单位。汇率冲击只作用于已换算的证券，不含外币现金。</Text>
+        </View>}</If>
+      </If>
     </View>
     <Exposure data={props.data} session={props.session} real={props.real}/>
     <View class="bg-white rounded-xl p-5">

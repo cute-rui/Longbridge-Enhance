@@ -49,6 +49,8 @@ test("retains confirmed notes across navigation then deletes them", async () => 
   await app.press("确认记忆");
   await app.press("风险中心");
   expect(app.texts()).toContain("压力测试");
+  await app.press("INDEX.US");
+  expect(app.texts()).toContain("调整后现金");
   expect(app.texts()).toContain("穿透敞口与个人限额");
   await app.press("设置个人限额与成分");
   await app.press("保存风险设置");

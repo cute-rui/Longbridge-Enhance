@@ -37,7 +37,7 @@ pub fn history() -> History {
         }
         let positions = vec![
             Holding {
-                conversion:None,
+                conversion: None,
                 symbol: "DEMO.US".into(),
                 kind: Kind::Stock,
                 units: "100".into(),
@@ -45,7 +45,7 @@ pub fn history() -> History {
                 basis: Some(410_000),
             },
             Holding {
-                conversion:None,
+                conversion: None,
                 symbol: "INDEX.US".into(),
                 kind: Kind::Etf,
                 units: "50".into(),
@@ -53,7 +53,7 @@ pub fn history() -> History {
                 basis: Some(280_000),
             },
             Holding {
-                conversion:None,
+                conversion: None,
                 symbol: "DEMO-C".into(),
                 kind: Kind::Option,
                 units: "1".into(),

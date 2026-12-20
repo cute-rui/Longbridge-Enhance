@@ -14,7 +14,7 @@ pub enum Kind {
 pub struct Holding {
     /// Reporting currency units per unit of native currency, scaled by 1e9.
     #[serde(default)]
-    pub conversion:Option<Conversion>,
+    pub conversion: Option<Conversion>,
     pub symbol: String,
     pub kind: Kind,
     pub units: String,
@@ -23,10 +23,10 @@ pub struct Holding {
     pub basis: Option<i64>,
 }
 
-#[derive(Clone,Serialize,Deserialize)]
-pub struct Conversion{
-    pub native:String,
-    pub rate_nano:i64,
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Conversion {
+    pub native: String,
+    pub rate_nano: i64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -68,7 +68,7 @@ pub struct Attribution {
     pub income: i128,
     pub fees: i128,
     pub fx: i128,
-    pub translation:i128,
+    pub translation: i128,
     pub residual: i128,
     pub official_difference: Option<i128>,
 }
@@ -91,15 +91,27 @@ pub enum LedgerError {
 
 /// Revalue the opening notional at closing rates. Price effects use closing FX.
 /// Only paired, same-currency holdings with known positive rates can contribute.
-fn translation(start:&Snapshot,end:&Snapshot,option:bool)->i128{
-    start.positions.iter().filter(|p|(p.kind==Kind::Option)==option).filter_map(|p|{
-        let rate=p.conversion.as_ref()?;
-        let closing=end.positions.iter().find(|v|v.symbol==p.symbol&&v.kind==p.kind)?.conversion.as_ref()?;
-        if rate.native!=closing.native||rate.rate_nano<=0||closing.rate_nano<=0{return None;}
-        let scale=i128::from(rate.rate_nano);
-        let numerator=i128::from(p.value?)*i128::from(closing.rate_nano-rate.rate_nano);
-        Some((numerator+numerator.signum()*(scale/2))/scale)
-    }).sum()
+fn translation(start: &Snapshot, end: &Snapshot, option: bool) -> i128 {
+    start
+        .positions
+        .iter()
+        .filter(|p| (p.kind == Kind::Option) == option)
+        .filter_map(|p| {
+            let rate = p.conversion.as_ref()?;
+            let closing = end
+                .positions
+                .iter()
+                .find(|v| v.symbol == p.symbol && v.kind == p.kind)?
+                .conversion
+                .as_ref()?;
+            if rate.native != closing.native || rate.rate_nano <= 0 || closing.rate_nano <= 0 {
+                return None;
+            }
+            let scale = i128::from(rate.rate_nano);
+            let numerator = i128::from(p.value?) * i128::from(closing.rate_nano - rate.rate_nano);
+            Some((numerator + numerator.signum() * (scale / 2)) / scale)
+        })
+        .sum()
 }
 
 pub fn reconcile(
@@ -135,16 +147,16 @@ pub fn reconcile(
     }
     report.investment = report.change - report.principal;
     if start.complete_marks && end.complete_marks {
-        let equity_fx=translation(start,end,false);
-        let option_fx=translation(start,end,true);
-        report.translation=equity_fx+option_fx;
-        report.fx+=report.translation;
+        let equity_fx = translation(start, end, false);
+        let option_fx = translation(start, end, true);
+        report.translation = equity_fx + option_fx;
+        report.fx += report.translation;
         report.equity = marks(end, false)
             .zip(marks(start, false))
-            .map(|(b, a)| b - a - buys[0]-equity_fx);
+            .map(|(b, a)| b - a - buys[0] - equity_fx);
         report.options = marks(end, true)
             .zip(marks(start, true))
-            .map(|(b, a)| b - a - buys[1]-option_fx);
+            .map(|(b, a)| b - a - buys[1] - option_fx);
     }
     report.residual = report.investment
         - report.income
