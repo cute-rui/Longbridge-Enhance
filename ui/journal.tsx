@@ -21,7 +21,7 @@ type Data = {
   reviews:Record<string,Review[]>; indices:Record<string,number>;
 };
 type Props = {
-  session:Workspace; real:boolean; data:Overview; openFrame:(index:number)=>void;
+  draft?:string;session:Workspace; real:boolean; data:Overview; openFrame:(index:number)=>void;
 };
 const empty:Data={journal:{memories:{},decisions:{},revision:0},reviews:{},indices:{}};
 
@@ -46,7 +46,7 @@ export function MemoryPage(props:Props){
   const {result,save,error}=notebook(props);
   const topic=signal("Thesis");
   const symbol=signal(props.data.snapshot.positions[0]?.symbol ?? "");
-  const text=signal("");
+  const text=signal(props.draft??"");
   const editing=signal(0);
   const revisions=signal(0);
   const date=()=>new Date((props.data.snapshot.at+30*86400)*1000).toISOString().slice(0,10);
@@ -107,7 +107,7 @@ export function DecisionPage(props:Props){
   const invalid=signal("");
   const market=signal("");
   const horizon=signal("");
-  const assistant=signal("");
+  const assistant=signal(props.draft??"");
   const executed=signal("");
   const windows=signal("1,5,20,60");
   const update=signal("");

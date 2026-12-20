@@ -69,6 +69,12 @@ test("routes a local quote request to native price and technical charts", async 
   await app.press("查询");
   expect(app.texts()).toContain("RSI 14");
   expect(app.texts()).toContain("合成日线");
+  expect(app.texts()).toContain("行情 · .VIX.US");
+  await app.press(".SPX.US");
+  expect(app.texts()).toContain("行情 · .SPX.US");
+  await app.type("label:本地查询","VIX");
+  await app.press("查询");
+  expect(app.texts()).toContain("行情 · .VIX.US");
 });
 
 test("runs a paper-only backtest and requires a separate confirmation", async () => {
@@ -112,4 +118,17 @@ test("renders the same-flow counterfactual only for covered books", async () => 
   expect(app.texts()).toContain("如果没有操作");
   expect(app.texts()).toContain("冻结期初持仓");
   expect(app.texts()).toContain("官方收益核对");
+});
+
+test("preserves the observed frame when revisiting a recorded decision", async () => {
+  const app=await open("./App.tsx",{width:1280,height:1300});
+  await app.press("决策复盘");
+  await app.type("label:当时价格","44.60");
+  await app.type("label:判断依据","Synthetic review");
+  await app.type("label:失效条件","Recheck sample");
+  await app.press("保存决策");
+  expect(app.texts()).toContain("回到当时快照");
+  await app.press("回到当时快照");
+  expect(app.texts()).toContain("收益归因");
+  expect(app.texts()).toContain("应用日期");
 });

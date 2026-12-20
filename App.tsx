@@ -18,6 +18,8 @@ function App() {
   const page = signal("今日简报");
   const question = signal("");
   const answer = signal("");
+  let noteDraft="";
+  let decisionDraft="";
   const ticker = signal(".NDX.US");
   const session = new Workspace();
   const health = signal<Health>(JSON.parse(session.status()));
@@ -33,6 +35,7 @@ function App() {
   const source = (account: boolean) => {
     if (account && !health().count) return;
     local.set(account);
+    noteDraft="";decisionDraft="";
     question.set(""); answer.set(""); ticker.set(".NDX.US");
     const updated = read();
     if (!updated) {
@@ -55,11 +58,28 @@ function App() {
     if (route.page === "市场与自选") {
       const universe = [".VIX.US",".NDX.US",".SPX.US",...snap().positions.map(p=>p.symbol),...(local()?health().watchlist:[])];
       const name = universe.find(s=>text.includes(s) || text.includes(s.replace(/^\./,"").split(".")[0]));
-      if (name) ticker.set(name);
+      if (name) {
+        ticker.set(name);
+        const quote=local()?health().marks.find(v=>v.symbol===name):undefined;
+        const stats=JSON.parse(session.technical(local(),name))?.stats;
+        response=quote?.price ? name+" 最新观测 "+quote.price+" · "+instant(quote.asOf) :
+          stats ? name+" "+stats.day+(local()?" 收盘 ":" 演示收盘 ")+stats.close.toFixed(2) : name+" 暂无可用行情。";
+      }
     }
     if (route.page === "今日简报" && report()) response =
       "资产变化 " + amount(report()?.change,true) + "，扣除净入金后的投资收益 " + amount(report()?.investment,true) +
       "，未解释差额 " + amount(report()?.residual,true) + " " + snap().currency + "。";
+    if (route.page==="风险中心") {
+      const hhi=data().concentration.hhi;
+      const then=data().initial.hhi;
+      response=hhi==null||then==null ? "当前估值覆盖不足，请先检查缺失的行情。" :
+        "区间持仓集中度 HHI 从 "+then.toFixed(3)+" 变为 "+hhi.toFixed(3)+"。"+
+        (data().drawdown!=null?"净值最大回撤 "+(100*Number(data().drawdown)).toFixed(2)+"%。":"完整回撤数据暂缺。");
+    }
+    if (route.page==="风险日历"){
+      updateCalendar();
+      response="已同步 "+events().events.length+" 项近期事件，其中 "+events().events.filter(e=>e.due).length+" 项需要检查。";
+    }
     if (route.page !== "deny") page.set(route.page);
     answer.set(response);
     question.set("");
@@ -92,6 +112,7 @@ function App() {
     } else if (changed && local()) {
       const updated = read(custom() ? data().start : presetChoice(), custom() ? data().end : -1);
       if (updated) data.set(updated);
+      else if(next.count){presetChoice.set(-1);custom.set(false);data.set(read()??data());}
       else source(false);
     }
   }, 1200);
@@ -114,6 +135,17 @@ function App() {
     const previous = read(Math.max(0,index-20),index);
     if (previous) {data.set(previous);startDay.set(previous.dates[0]);endDay.set(previous.dates[1]);custom.set(true);page.set("今日简报");}
   };
+  const transfer=(text:string,decision:boolean,index:number)=>{
+    if(!local()||!text)return;
+    openFrame(index);
+    if(decision)decisionDraft=text;else noteDraft=text;
+    page.set(decision?"决策复盘":"投资记忆");
+  };
+  const takeDraft=(decision:boolean)=>{
+    const text=decision?decisionDraft:noteDraft;
+    if(decision)decisionDraft="";else noteDraft="";
+    return text;
+  };
   const snap = () => data().snapshot;
   const report = () => data().report;
   const curve = () => data().curves;
@@ -125,6 +157,10 @@ function App() {
         <View class="bg-[#64dfc1] rounded-lg px-2 py-1"><Text class="font-bold text-[#102f3c]">LE</Text></View>
         <Text class="font-semibold text-white text-lg">Longbridge Enhance</Text>
       </View>
+      <If when={local()}>
+        <Action label={connection(health().state)} active run={()=>page.set("连接与备份")}/>
+        <Action label={health().codex?.signed_in?"模型与报告":"本地分析"} active run={()=>page.set("AI 报告")}/>
+      </If>
       <Text class="text-sm text-[#abead9]">{local() ? (health().state === "connected" ? "只读   /   账户快照" : "离线   /   缓存快照") : "仅本机   /   演示数据"}</Text>
     </View>
     <View class="flex-1 flex-row">
@@ -175,7 +211,7 @@ function App() {
             <Calendar session={session} real={local()} timeline={events()} update={v=>events.set(v)}/>
           </If>
           <If when={page() === "AI 报告"}>
-            <Assistant openFrame={openFrame} session={session} real={local()} health={health()}/>
+            <Assistant transfer={transfer} openFrame={openFrame} session={session} real={local()} health={health()}/>
           </If>
           <If when={page() === "连接与备份"}>
             <View class="rounded-xl bg-white p-5 gap-1">
@@ -219,7 +255,7 @@ function App() {
             </View>
           </If>
           <If when={page() === "市场与自选"}>
-            <Market session={session} real={local()} data={data()} health={health()} initial={ticker()}/>
+            <Market session={session} real={local()} data={data()} health={health()} selected={ticker()} choose={v=>ticker.set(v)}/>
           </If>
           <If when={page() === "今日简报"}>
             <If when={!report()}>
@@ -288,8 +324,8 @@ function App() {
               <Row label="浮动盈亏" value={amount(p.basis == null || p.value == null ? null : p.value - p.basis,true)}/>
             </View>)}
           </If>
-          <If when={page() === "投资记忆"}><MemoryPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
-          <If when={page() === "决策复盘"}><DecisionPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
+          <If when={page() === "投资记忆"}><MemoryPage draft={takeDraft(false)} data={data()} session={session} real={local()} openFrame={openFrame}/></If>
+          <If when={page() === "决策复盘"}><DecisionPage draft={takeDraft(true)} data={data()} session={session} real={local()} openFrame={openFrame}/></If>
           <If when={page() === "策略实验室"}><Strategy data={data()} real={local()} session={session}/></If>
           <If when={page() === "风险中心"}><Risk data={data()} session={session} real={local()}/></If>
           <If when={page() === "期权组合"}>

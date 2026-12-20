@@ -14,7 +14,11 @@ const labels:Record<string,string>={
   "portfolio.summary":"资产净值","portfolio.changes":"资产变化","portfolio.positions":"持仓",
   "portfolio.history":"组合与基准","portfolio.attribution":"投资收益","portfolio.cash_flow":"资金流水",
   "risk.drawdown":"最大回撤","risk.concentration":"绝对市值集中度","risk.summary":"风险概览",
-  "market.quote":"指数收盘价","market.candles":"历史收盘价"
+  "market.quote":"指数收盘价","market.candles":"历史收盘价","market.watchlist":"关注标的","market.events":"市场事件",
+  "options.positions":"期权持仓","options.expirations":"到期日","options.greeks":"合约敏感度","options.assignment_risk":"空头合约",
+  "memory.search":"获授权的记忆类别","decision.review":"已完成复盘","decision.history":"决策记录",
+  "strategy.list":"模拟策略","strategy.compare":"同区间策略对比","strategy.signals":"最近模拟信号",
+  "technical.indicators":"NDX 日线","risk.exposure":"穿透敞口"
 };
 const comments:Record<string,string>={
   review_concentration:"建议结合集中度变化复查单项敞口。",
@@ -47,10 +51,25 @@ function Observation(props:{name:string;data:unknown}){
   </View>;
   if(props.name==="risk.concentration")return <Row label={label} value={data.hhi==null?"覆盖不足":Number(data.hhi).toFixed(3)}/>;
   if(props.name==="market.quote")return <Row label={String(data.symbol)} value={String(data.close)}/>;
-  return <Row label={label} value={data.samples==null ? "查看原始快照" : data.samples+" 个样本"}/>;
+  if(props.name==="market.vix")return <Row label={"VIX · "+String(data.day)} value={Number(data.close).toFixed(2)}/>;
+  if(props.name==="market.regime")return <Row label="VIX 历史分位" value={data.percentile==null?"样本不足":(100*Number(data.percentile)).toFixed(1)+"%"}/>;
+  if(props.name==="risk.exposure")return <Row label="已计 Delta 合约 / 总数" value={String(data.covered)+" / "+String(data.total)}/>;
+  if(props.name==="risk.stress_test")return <Row label="现货价格下跌 5% 的模拟影响" value={amount(Math.round(Number(data.impact_minor)),true)}/>;
+  if(props.name==="options.groups")return <Row label="候选标的 · 需要核实" value={String(Object.keys(data.candidates??{}).length)}/>;
+  if(props.name==="options.payoff")return <Row label="到期情景" value={String(data.shape)}/>;
+  if(props.name==="technical.support_resistance")return <Row label="NDX · 支撑 / 压力区数" value={String((data.support as unknown[]).length)+" / "+String((data.resistance as unknown[]).length)}/>;
+  if(props.name==="strategy.backtest"){
+    const study=data.summary as {total_return:number;drawdown:number};
+    return <Row label="模拟收益 / 最大回撤" value={(100*study.total_return).toFixed(2)+"% / "+(100*study.drawdown).toFixed(2)+"%"}/>;
+  }
+  if(props.name==="strategy.signals")return <Row label={label} value={String(data.pending??"无")}/>;
+  if(props.name==="strategy.validate")return <Text>最近的模拟草案已通过本地校验</Text>;
+  if(props.name==="strategy.draft")return <Row label="模拟草案" value={String(data.name)+" · "+String(data.version)}/>;
+  if(props.name==="memory.propose")return <Text>可将判断保存为待确认记忆。</Text>;
+  return <Row label={label} value={data.samples==null ? "覆盖不足" : data.samples+" 个样本"}/>;
 }
 
-export function Assistant(props:{openFrame:(i:number)=>void;real:boolean;session:Workspace;health:Health}){
+export function Assistant(props:{transfer:(s:string,decision:boolean,i:number)=>void;openFrame:(i:number)=>void;real:boolean;session:Workspace;health:Health}){
   const model=signal("");
   const channel=signal("");
   const consent=signal(false);
@@ -106,6 +125,12 @@ export function Assistant(props:{openFrame:(i:number)=>void;real:boolean;session
         <Text class="text-xs text-[#007969]">{b.block.kind}</Text>
         <If when={!!b.block.comment} else={<Observation name={b.block.dataset} data={b.data}/>}>
           <Text>{comments[b.block.comment]}</Text>
+          <If when={item().frame!=null}>
+            <View class="flex-row gap-1">
+              <Action label="带入记忆草稿" run={()=>props.transfer(comments[b.block.comment],false,item().frame!)}/>
+              <Action label="带入决策草稿" run={()=>props.transfer(comments[b.block.comment],true,item().frame!)}/>
+            </View>
+          </If>
         </If>
       </View>)}
       <If when={item().frame!=null}><Action label="重新打开当时快照" run={()=>props.openFrame(item().frame!)}/></If>

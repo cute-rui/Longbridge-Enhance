@@ -1,4 +1,4 @@
-import { computed, effect, signal, Text, View } from "nsh";
+import { computed, Text, View } from "nsh";
 import { PerformanceChart, type Workspace } from "enhance-native";
 import { Action, Row } from "./controls";
 import { instant, type Health, type Overview } from "./model";
@@ -20,9 +20,8 @@ function Zones(props:{name:string; values:Zone[]}) {
   </View>;
 }
 
-export function Market(props:{real:boolean;session:Workspace; health:Health; data:Overview; initial:string}) {
-  const current=signal(props.initial || ".NDX.US");
-  effect(()=>current.set(props.initial||".NDX.US"));
+export function Market(props:{real:boolean;session:Workspace; health:Health; data:Overview; selected:string; choose:(symbol:string)=>void}) {
+  const current=()=>props.selected;
   const symbols=()=>Array.from(new Set([".NDX.US",".SPX.US",".VIX.US",
     ...props.data.snapshot.positions.filter(p=>p.kind!=="Option").map(p=>p.symbol),
     ...(props.real ? props.health.watchlist : [])]));
@@ -34,9 +33,10 @@ export function Market(props:{real:boolean;session:Workspace; health:Health; dat
   const mark=()=>props.real ? props.health.marks.find(v=>v.symbol===current()) : undefined;
   return <View class="gap-3">
     <View class="flex-row flex-wrap gap-1">
-      {symbols().map(symbol=><Action label={symbol} active={current()===symbol} run={()=>current.set(symbol)}/>)}
+      {symbols().map(symbol=><Action label={symbol} active={current()===symbol} run={()=>props.choose(symbol)}/>)}
     </View>
     <View class="bg-white p-5 gap-2 rounded-xl">
+      <Text class="text-xs font-semibold text-[#007969]">行情 · {current()}</Text>
       <Row label={current()} value={props.real ? mark()?.price ?? "实时行情缺失" : "合成日线"}/>
       <If when={props.real}>
         <Row label="报价时间" value={instant(mark()?.asOf ?? null)}/>
