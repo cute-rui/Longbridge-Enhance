@@ -177,6 +177,7 @@ dependencies = [
 name = "codex-adapter"
 version = "0.1.0"
 dependencies = [
+ "enhance-engine",
  "serde",
  "serde_json",
  "tokio",

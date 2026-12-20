@@ -73,3 +73,10 @@ test("runs a paper-only backtest and requires a separate confirmation", async ()
   await app.press("停止模拟");
   expect(app.texts()).toContain("已停用");
 });
+
+test("demo mode cannot submit a cloud request", async () => {
+  const app = await open("./App.tsx", {width: 1280, height: 950});
+  await app.press("AI 报告");
+  expect(app.texts()).toContain("演示空间不会调用云端。连接账户后可预览脱敏内容。");
+  expect(app.texts().includes("分析最新快照")).toBe(false);
+});

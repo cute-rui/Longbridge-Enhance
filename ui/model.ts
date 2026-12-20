@@ -1,3 +1,4 @@
+import type { AnalysisState } from "./assistant";
 import { Desk } from "enhance-native";
 
 export type Holding = {
@@ -56,6 +57,7 @@ export function performance(series: number[][] | null, i: number): string {
 
 export type Quote = { symbol: string; price: string | null; previous: string | null; asOf: number | null };
 export type Health = {
+  analysis:AnalysisState;
   state: string;
   count: number;
   asOf: number | null;

@@ -7,6 +7,7 @@ import { amount, overview, performance, connection, instant, flowLabel, type Hea
 import { Action, Row } from "./ui/controls";
 import { DecisionPage, MemoryPage } from "./ui/journal";
 import { Market } from "./ui/market";
+import { Assistant } from "./ui/assistant";
 import { Strategy } from "./ui/strategy";
 import { Risk } from "./ui/risk";
 import { Options } from "./ui/options";
@@ -101,9 +102,10 @@ function App() {
     <View class="flex-1 flex-row">
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
-        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","策略实验室","投资记忆","决策复盘","连接与备份"].map(label =>
+        <Scroll class="flex-1"><View class="gap-1">
+        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","策略实验室","投资记忆","决策复盘","AI 报告","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
-        <View class="flex-1" />
+        </View></Scroll>
         <If when={health().count > 0}>
           <Action label={local() ? "查看演示" : "查看账户"} run={() => source(!local())}/>
         </If>
@@ -116,7 +118,7 @@ function App() {
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
             <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
           </View>
-          <If when={page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合" && page() !== "策略实验室"}>
+          <If when={page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合" && page() !== "策略实验室" && page() !== "AI 报告"}>
           <View class="flex-row items-center gap-1">
             <Action label="上次查看" run={() => preset(-1)} active={!custom() && a() === data().visit}/>
             <If when={data().close != null}><Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/></If>
@@ -131,6 +133,9 @@ function App() {
               <Action label="后移终点" run={() => setRange(a(),b()+1)}/>
             </View>
           </If>
+          </If>
+          <If when={page() === "AI 报告"}>
+            <Assistant session={session} real={local()} health={health()}/>
           </If>
           <If when={page() === "连接与备份"}>
             <View class="rounded-xl bg-white p-5 gap-1">

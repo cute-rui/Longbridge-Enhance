@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 //! Local Codex App Server client. Account queries never start a turn.
 mod turn;
-pub use turn::{Mode,AnalysisRequest};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -10,6 +9,7 @@ use tokio::{
     process::{Child, ChildStdin, ChildStdout, Command},
     time::timeout,
 };
+pub use turn::{AnalysisRequest, Mode};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -80,11 +80,13 @@ impl CodexManager {
         #[cfg(windows)]
         spawn.creation_flags(0x08000000);
         spawn.current_dir(dir);
-        for option in turn::overrides(){spawn.arg("-c").arg(option);}
+        for option in turn::overrides() {
+            spawn.arg("-c").arg(option);
+        }
         spawn.args(["app-server", "--listen", "stdio://"]);
         Self::open(spawn).await
     }
-    async fn open(mut spawn:Command)->Result<Self>{
+    async fn open(mut spawn: Command) -> Result<Self> {
         let mut child = spawn
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

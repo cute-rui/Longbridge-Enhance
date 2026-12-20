@@ -22,7 +22,7 @@ use tokio::{
 #[derive(Default)]
 struct State {
     account: History,
-    assistant:assistant::Assistant,
+    assistant: assistant::Assistant,
     notes: notes::Notes,
     sandbox: notes::Notes,
     profile: Option<String>,
@@ -49,7 +49,7 @@ impl State {
         self.streaming = false;
         self.option_quotes = false;
         self.assistant.cancel();
-        self.assistant=assistant::Assistant::load(db,profile)?;
+        self.assistant = assistant::Assistant::load(db, profile)?;
         self.notes = notes;
         self.marks = marks;
         self.account = history;
@@ -226,7 +226,7 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
             }
         }
     }
-    let assistant = assistant::run(&root,shared.clone());
+    let assistant = assistant::run(&root, shared.clone());
     let broker = async {
         let mut delay = 2;
         loop {
