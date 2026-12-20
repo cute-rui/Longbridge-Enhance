@@ -1,5 +1,6 @@
 # Build outputs and local editors
-/target/
+target/
+.nsh/
 /dist/
 node_modules/
 .idea/

@@ -1,0 +1,14 @@
+{
+  "name": "Longbridge Enhance",
+  "id": "app.longbridgeenhance.desktop",
+  "version": "0.1.0",
+  "build": 1,
+  "window": {
+    "title": "Longbridge Enhance",
+    "defaultSize": {"width": 1260, "height": 820},
+    "minSize": {"width": 960, "height": 660}
+  },
+  "dependencies": {
+    "enhance-native": {"path": "ext/enhance-native"}
+  }
+}

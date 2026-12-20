@@ -1,0 +1,61 @@
+use enhance_engine::{dashboard, demo};
+use nsh_core::prelude::*;
+
+#[native_module("enhance-native")]
+fn native(registry: &mut Registry) {
+    registry.module::<Desk>().register::<PerformanceChart>();
+}
+
+#[module]
+pub struct Desk;
+
+#[module]
+impl Desk {
+    pub fn overview(start:i32,end:i32)->String{
+        let history=demo::history();
+        let find=|at| history.snapshots.iter().position(|v|Some(v.at)==at).unwrap_or_default();
+        let start=match start {
+            -1=>find(history.last_visit),
+            -2=>find(history.last_close),
+            n=>n.max(0) as usize
+        };
+        let end=if end<0 {history.snapshots.len()-1} else {end as usize};
+        dashboard::overview(&history,start,end).unwrap_or_default().to_string()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PerformanceChartProps {
+    pub series: Prop<SharedString>,
+}
+
+/// Two rebased series, plotted on a shared vertical range. No WebView or image fetches.
+#[component]
+pub fn PerformanceChart(props:PerformanceChartProps)->impl IntoElement {
+    let area=signal((0_f32,0_f32));
+    canvas(move ||{
+        let (w,h)=area.get();
+        let data=props.series.get();
+        let mut p=Painter::new();
+        let Ok(lines)=serde_json::from_str::<Vec<Vec<f32>>>(&data) else{return p;};
+        let low=lines.iter().flatten().copied().fold(f32::INFINITY,f32::min);
+        let high=lines.iter().flatten().copied().fold(f32::NEG_INFINITY,f32::max);
+        if w<=0. || h<=16. || !low.is_finite() || !high.is_finite() {return p;}
+        let y=|v:f32| if high==low {h/2.} else {8.+(high-v)*(h-16.)/(high-low)};
+        for i in 0..5 {
+            let level=8.+i as f32*(h-16.)/4.;
+            p=p.begin_path().move_to(0.,level).line_to(w,level).stroke_color(rgb(0xe8edf0)).line_width(1.).stroke();
+        }
+        for (i,line) in lines.iter().enumerate().rev(){
+            if line.len()<2 {continue;}
+            let x=|n:usize|n as f32*(w-8.)/(line.len()-1) as f32+4.;
+            p=p.begin_path().move_to(x(0),y(line[0]));
+            for (n,v) in line.iter().enumerate().skip(1) {p=p.line_to(x(n),y(*v));}
+            let ink=if i==0{0x007969}else{0x8b9bb3};
+            p=p.stroke_color(rgb(ink)).line_width(if i==0{2.8}else{1.8}).stroke();
+            let last=line.len()-1;
+            p=p.begin_path().arc(x(last),y(line[last]),3.3,0.,std::f32::consts::TAU).fill_color(rgb(ink)).fill();
+        }
+        p
+    }).h(px(166.)).on_layout(move |frame:&Bounds<Points>|area.set((frame.size.width.0,frame.size.height.0)))
+}
