@@ -1,9 +1,10 @@
-use enhance_engine::{dashboard, demo};
+use enhance_engine::demo;
+use enhance_scheduler::{select, Desktop};
 use nsh_core::prelude::*;
 
 #[native_module("enhance-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<Desk>().register::<PerformanceChart>();
+    registry.class::<Workspace>().module::<Desk>().register::<PerformanceChart>();
 }
 
 /// Local desktop data source.
@@ -14,28 +15,34 @@ pub struct Desk;
 impl Desk {
     /// Inclusive range of stored frames, or a preset when the index is negative.
     pub fn overview(start: i32, end: i32) -> String {
-        let history = demo::history();
-        let find = |at| {
-            history
-                .snapshots
-                .iter()
-                .position(|v| Some(v.at) == at)
-                .unwrap_or_default()
-        };
-        let start = match start {
-            -1 => find(history.last_visit),
-            -2 => find(history.last_close),
-            n => n.max(0) as usize,
-        };
-        let end = if end < 0 {
-            history.snapshots.len() - 1
-        } else {
-            end as usize
-        };
-        dashboard::overview(&history, start, end)
-            .unwrap_or_default()
-            .to_string()
+        select(&demo::history(),start,end).unwrap_or_default().to_string()
     }
+}
+
+/// An independent local session. Disposal cancels both CLI processes.
+#[class]
+pub struct Workspace {
+    inner: Desktop,
+}
+
+#[class]
+impl Workspace {
+    /// Start read-only background probes.
+    pub fn new() -> Self {Self{inner:Desktop::launch()}}
+
+    /// Poll connection health and market updates.
+    pub fn status(&self) -> String {self.inner.status().to_string()}
+
+    /// Read a local snapshot range. This never substitutes synthetic records.
+    pub fn overview(&self,from:i32,to:i32)->String{
+        self.inner.view(from,to).unwrap_or_default().to_string()
+    }
+
+    /// Request a fresh sync.
+    pub fn refresh(&self){self.inner.refresh()}
+
+    /// Create a timestamped, encrypted copy in the application data directory.
+    pub fn backup(&self){self.inner.backup()}
 }
 
 #[derive(Debug, Clone, PartialEq, Props)]

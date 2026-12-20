@@ -10,6 +10,4 @@ publish = false
 nsh-core = "=0.10.1"
 enhance-engine = { path = "../../crates/engine" }
 serde_json = "1"
-longbridge-adapter = { path = "../../crates/longbridge-adapter" }
-enhance-storage = { path = "../../crates/storage" }
-tokio = { version = "1", features = ["time", "sync", "rt"] }
+enhance-scheduler = { path = "../../crates/scheduler" }

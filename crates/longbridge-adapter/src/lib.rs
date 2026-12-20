@@ -1,139 +1,206 @@
 #![forbid(unsafe_code)]
 //! A restricted Longbridge session. No externally supplied method names or CLI flags.
-mod rpc;
 mod decode;
+mod rpc;
 
-use chrono::{DateTime,Utc};
-use enhance_engine::ledger::{Flow,Snapshot};
-use rpc::{Bridge,Read};
-use serde::{Serialize,Deserialize};
-use serde_json::{json,Value};
+use chrono::{DateTime, Utc};
+use enhance_engine::ledger::{Flow, Snapshot};
+use rpc::{Bridge, Read};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::time::Duration;
 
-pub const BENCHMARKS:[&str;3]=[".NDX.US",".SPX.US",".VIX.US"];
+pub const BENCHMARKS: [&str; 3] = [".NDX.US", ".SPX.US", ".VIX.US"];
 
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum FeedError{MissingCli,Offline,Timeout,Contract,Unavailable}
-pub type Result<T>=std::result::Result<T,FeedError>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedError {
+    MissingCli,
+    Offline,
+    Timeout,
+    Contract,
+    Unavailable,
+}
+pub type Result<T> = std::result::Result<T, FeedError>;
 
 pub struct Feed(Bridge);
 
-#[derive(Clone,Serialize,Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Update {
-    pub snapshot:Snapshot,
-    pub flows:Option<Vec<Flow>>,
-    pub watchlist:Vec<String>,
-    pub marks:Vec<Value>,
-    pub streaming:bool,
-    pub option_quotes:bool,
+    pub snapshot: Snapshot,
+    pub flows: Option<Vec<Flow>>,
+    pub watchlist: Vec<String>,
+    pub marks: Vec<Value>,
+    pub streaming: bool,
+    pub option_quotes: bool,
 }
 
-fn watch_symbols(raw:&Value)->Vec<String>{
-    raw.as_array().into_iter().flatten()
-        .flat_map(|g|g["securities"].as_array().into_iter().flatten())
-        .filter_map(|s|s["symbol"].as_str()).filter(|s|decode::symbol_ok(s))
-        .map(String::from).collect()
+fn watch_symbols(raw: &Value) -> Vec<String> {
+    raw.as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|g| g["securities"].as_array().into_iter().flatten())
+        .filter_map(|s| s["symbol"].as_str())
+        .filter(|s| decode::symbol_ok(s))
+        .map(String::from)
+        .collect()
 }
 
 impl Feed {
-    pub async fn connect()->Result<Self>{Bridge::connect().await.map(Self)}
-    pub async fn tick(&mut self)->Result<()>{self.0.wire.next_tick().await}
-    pub fn marks(&self)->Vec<Value>{
+    pub async fn connect() -> Result<Self> {
+        Bridge::connect().await.map(Self)
+    }
+    pub async fn tick(&mut self) -> Result<()> {
+        self.0.wire.next_tick().await
+    }
+    pub fn marks(&self) -> Vec<Value> {
         self.0.wire.quotes.values().map(|q|json!({
             "symbol":q["symbol"],"price":q["last_done"],"previous":q["prev_close"],"asOf":decode::timestamp(&q["timestamp"])
         })).collect()
     }
-    pub async fn daily(&mut self,symbol:&str)->Result<Value>{
-        if !decode::symbol_ok(symbol){return Err(FeedError::Contract);}
+    pub async fn daily(&mut self, symbol: &str) -> Result<Value> {
+        if !decode::symbol_ok(symbol) {
+            return Err(FeedError::Contract);
+        }
         self.0.wire.call(Read::Daily(symbol)).await
     }
 
-    pub async fn refresh(&mut self,last:Option<i64>)->Result<Update>{
-        let balances=self.0.wire.call(Read::Balance).await?;
-        let payload=self.0.wire.call(Read::Positions).await?;
-        let at=Utc::now().timestamp();
-        let positions=decode::positions(&payload)?;
-        let watchlist=watch_symbols(&self.0.wire.call(Read::Watchlist).await.unwrap_or_default());
-        let mut symbols:Vec<String>=BENCHMARKS.iter().map(|s|String::from(*s)).collect();
-        let mut options=Vec::new();
+    pub async fn refresh(&mut self, last: Option<i64>) -> Result<Update> {
+        let balances = self.0.wire.call(Read::Balance).await?;
+        let payload = self.0.wire.call(Read::Positions).await?;
+        let at = Utc::now().timestamp();
+        let positions = decode::positions(&payload)?;
+        let watchlist = watch_symbols(&self.0.wire.call(Read::Watchlist).await.unwrap_or_default());
+        let mut symbols: Vec<String> = BENCHMARKS.iter().map(|s| String::from(*s)).collect();
+        let mut options = Vec::new();
         for item in &positions {
-            let symbol=item["symbol"].as_str().ok_or(FeedError::Contract)?;
-            if decode::is_option(symbol) || item["security_type"]=="Option"{options.push(symbol.to_string());}else{symbols.push(symbol.to_string());}
+            let symbol = item["symbol"].as_str().ok_or(FeedError::Contract)?;
+            if decode::is_option(symbol) || item["security_type"] == "Option" {
+                options.push(symbol.to_string());
+            } else {
+                symbols.push(symbol.to_string());
+            }
         }
-        symbols.extend(watchlist.iter().filter(|s|!decode::is_option(s)).take(64).cloned());
+        symbols.extend(
+            watchlist
+                .iter()
+                .filter(|s| !decode::is_option(s))
+                .take(64)
+                .cloned(),
+        );
         symbols.sort();
         symbols.dedup();
-        self.0.wire.quotes.retain(|s,_|symbols.contains(s));
-        if self.0.symbols!=symbols {
-            let old=std::mem::take(&mut self.0.symbols);
-            if !old.is_empty(){self.0.wire.call(Read::Unsubscribe(&old)).await?;}
+        self.0.wire.quotes.retain(|s, _| symbols.contains(s));
+        if self.0.symbols != symbols {
+            let old = std::mem::take(&mut self.0.symbols);
+            if !old.is_empty() {
+                self.0.wire.call(Read::Unsubscribe(&old)).await?;
+            }
             match self.0.wire.call(Read::Subscribe(&symbols)).await {
-                Ok(v)=>{
+                Ok(v) => {
                     self.0.symbols.clone_from(&symbols);
-                    if let Some(quotes)=v["quotes"].as_array(){
-                        for q in quotes{self.0.wire.merge_quote(q);}
+                    if let Some(quotes) = v["quotes"].as_array() {
+                        for q in quotes {
+                            self.0.wire.merge_quote(q);
+                        }
                     }
                 }
-                Err(FeedError::Unavailable)=>{},
-                Err(e)=>return Err(e),
+                Err(FeedError::Unavailable) => {}
+                Err(e) => return Err(e),
             }
         }
-        let mut refreshed=Vec::new();
-        for group in symbols.chunks(100){
-            match self.0.wire.call(Read::Quotes(group)).await{
-                Ok(quotes)=>for q in quotes.as_array().ok_or(FeedError::Contract)?{
-                    if let Some(ticker)=q["symbol"].as_str(){refreshed.push(ticker.to_string());}
-                    self.0.wire.merge_quote(q);
-                },
-                Err(FeedError::Unavailable)=>{},
-                Err(e)=>return Err(e),
-            }
-        }
-        let mut option_quotes=false;
-        if !options.is_empty(){
-            match self.0.wire.call(Read::Options(&options)).await{
-                Ok(quotes)=>{
-                    let rows=quotes.as_array().ok_or(FeedError::Contract)?;
-                    option_quotes=rows.len()==options.len() && rows.iter().all(|q|!q["last_done"].is_null());
-                    for q in rows{
-                        if let Some(ticker)=q["symbol"].as_str(){refreshed.push(ticker.to_string());}
+        let mut refreshed = Vec::new();
+        for group in symbols.chunks(100) {
+            match self.0.wire.call(Read::Quotes(group)).await {
+                Ok(quotes) => {
+                    for q in quotes.as_array().ok_or(FeedError::Contract)? {
+                        if let Some(ticker) = q["symbol"].as_str() {
+                            refreshed.push(ticker.to_string());
+                        }
                         self.0.wire.merge_quote(q);
                     }
                 }
-                Err(FeedError::Unavailable)=>{},
-                Err(e)=>return Err(e),
+                Err(FeedError::Unavailable) => {}
+                Err(e) => return Err(e),
             }
         }
-        let fresh=self.0.wire.quotes.iter().filter(|(s,_)|refreshed.contains(s)).map(|(k,v)|(k.clone(),v.clone())).collect();
-        let snapshot=decode::snapshot(at,&balances,&positions,&fresh)?;
-        let flows=if let Some(start)=last{
-            let iso=|t| DateTime::from_timestamp(t,0).map(|d|d.to_rfc3339()).ok_or(FeedError::Contract);
-            match self.0.wire.call(Read::Cash(&iso(start)?,&iso(at)?)).await{
-                Ok(data)=>decode::cash(&data,&snapshot.currency,start,at),
-                Err(FeedError::Unavailable)=>None,
-                Err(e)=>return Err(e),
+        let mut option_quotes = false;
+        if !options.is_empty() {
+            match self.0.wire.call(Read::Options(&options)).await {
+                Ok(quotes) => {
+                    let rows = quotes.as_array().ok_or(FeedError::Contract)?;
+                    option_quotes = rows.len() == options.len()
+                        && rows.iter().all(|q| !q["last_done"].is_null());
+                    for q in rows {
+                        if let Some(ticker) = q["symbol"].as_str() {
+                            refreshed.push(ticker.to_string());
+                        }
+                        self.0.wire.merge_quote(q);
+                    }
+                }
+                Err(FeedError::Unavailable) => {}
+                Err(e) => return Err(e),
             }
-        }else{Some(Vec::new())};
-        Ok(Update{snapshot,flows,watchlist,marks:self.marks(),streaming:!self.0.symbols.is_empty(),option_quotes})
+        }
+        let fresh = self
+            .0
+            .wire
+            .quotes
+            .iter()
+            .filter(|(s, _)| refreshed.contains(s))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let snapshot = decode::snapshot(at, &balances, &positions, &fresh)?;
+        let flows = if let Some(start) = last {
+            let iso = |t| {
+                DateTime::from_timestamp(t, 0)
+                    .map(|d| d.to_rfc3339())
+                    .ok_or(FeedError::Contract)
+            };
+            match self.0.wire.call(Read::Cash(&iso(start)?, &iso(at)?)).await {
+                Ok(data) => decode::cash(&data, &snapshot.currency, start, at),
+                Err(FeedError::Unavailable) => None,
+                Err(e) => return Err(e),
+            }
+        } else {
+            Some(Vec::new())
+        };
+        Ok(Update {
+            snapshot,
+            flows,
+            watchlist,
+            marks: self.marks(),
+            streaming: !self.0.symbols.is_empty(),
+            option_quotes,
+        })
     }
 }
 
 /// Probe the installed CLI for local storage isolation. Never serialize its result into a UI or model response.
-pub async fn identity()->Result<Option<String>>{
-    let mut cmd=rpc::command();
-    let output=tokio::time::timeout(Duration::from_secs(8),cmd.args(["auth","status","--format","json"])
-        .stdin(std::process::Stdio::null()).output()).await.map_err(|_|FeedError::Timeout)?
-        .map_err(|_|FeedError::MissingCli)?;
-    let data:Value=serde_json::from_slice(&output.stdout).map_err(|_|FeedError::Unavailable)?;
-    match data["token"]["status"].as_str(){
-        Some("not_found"|"expired"|"decrypt_failed")=>Ok(None),
-        Some("valid"|"present"|"refresh_pending")=>{
-            let id=&data["account"]["member_id"];
-            let member=id.as_str().map(str::to_owned).or_else(||id.as_u64().map(|v|v.to_string()))
-                .filter(|s|!s.is_empty()&&s!="0").ok_or(FeedError::Unavailable)?;
-            let channel=data["account"]["account_no"].as_str().unwrap_or_default();
+pub async fn identity() -> Result<Option<String>> {
+    let mut cmd = rpc::command();
+    let output = tokio::time::timeout(
+        Duration::from_secs(8),
+        cmd.args(["auth", "status", "--format", "json"])
+            .stdin(std::process::Stdio::null())
+            .output(),
+    )
+    .await
+    .map_err(|_| FeedError::Timeout)?
+    .map_err(|_| FeedError::MissingCli)?;
+    let data: Value = serde_json::from_slice(&output.stdout).map_err(|_| FeedError::Unavailable)?;
+    match data["token"]["status"].as_str() {
+        Some("not_found" | "expired" | "decrypt_failed") => Ok(None),
+        Some("valid" | "present" | "refresh_pending") => {
+            let id = &data["account"]["member_id"];
+            let member = id
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| id.as_u64().map(|v| v.to_string()))
+                .filter(|s| !s.is_empty() && s != "0")
+                .ok_or(FeedError::Unavailable)?;
+            let channel = data["account"]["account_no"].as_str().unwrap_or_default();
             Ok(Some(format!("{member}/{channel}")))
         }
-        _=>Err(FeedError::Contract)
+        _ => Err(FeedError::Contract),
     }
 }

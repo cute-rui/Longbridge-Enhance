@@ -1,7 +1,7 @@
-import { mount, Scroll, signal, Text, View } from "nsh";
+import { cleanup, mount, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { PerformanceChart } from "enhance-native";
-import { amount, overview, performance } from "./ui/model";
+import { PerformanceChart, Workspace } from "enhance-native";
+import { amount, overview, performance, connection, instant, flowLabel, type Health, type Overview } from "./ui/model";
 
 function Action(props: {label: string; active?: boolean; run: () => void}) {
   return <View role="button" onPress={() => props.run()}
@@ -19,17 +19,50 @@ function Row(props: {label: string; value: string}) {
 
 function App() {
   const page = signal("今日简报");
+  const session = new Workspace();
+  const health = signal<Health>(JSON.parse(session.status()));
+  const local = signal(false);
   const data = signal(overview());
+  const read = (from = -1, to = -1): Overview | null => local()
+    ? JSON.parse(session.overview(from, to)) : overview(from, to);
+  const source = (account: boolean) => {
+    if (account && !health().count) return;
+    local.set(account);
+    const updated = read();
+    if (!updated) {
+      local.set(false);
+      data.set(overview());
+      return;
+    }
+    data.set(updated);
+    custom.set(false);
+    page.set("今日简报");
+  };
   const sidebar = signal(true);
   const custom = signal(false);
+  let selected = false;
+  const poll = setInterval(() => {
+    const next: Health = JSON.parse(session.status());
+    const changed = next.revision !== health().revision;
+    health.set(next);
+    if (next.count && !selected) {
+      selected = true;
+      source(true);
+    } else if (changed && local()) {
+      const updated = read(custom() ? data().start : -1, custom() ? data().end : -1);
+      if (updated) data.set(updated);
+      else source(false);
+    }
+  }, 1200);
+  cleanup(() => { clearInterval(poll); session.dispose(); });
   const a = () => data().start;
   const b = () => data().end;
   const setRange = (from: number, to: number) => {
-    if (from >= 0 && from < to && to < data().dates.length) data.set(overview(from, to));
+    if (from >= 0 && from < to && to < data().dates.length) data.set(read(from, to) ?? data());
   };
   const preset = (from: number) => {
     custom.set(false);
-    data.set(overview(from));
+    data.set(read(from) ?? data());
   };
   const snap = () => data().snapshot;
   const report = () => data().report;
@@ -42,14 +75,17 @@ function App() {
         <View class="bg-[#64dfc1] rounded-lg px-2 py-1"><Text class="font-bold text-[#102f3c]">LE</Text></View>
         <Text class="font-semibold text-white text-lg">Longbridge Enhance</Text>
       </View>
-      <Text class="text-sm text-[#abead9]">仅本机   /   演示数据</Text>
+      <Text class="text-sm text-[#abead9]">{local() ? (health().state === "connected" ? "只读   /   账户快照" : "离线   /   缓存快照") : "仅本机   /   演示数据"}</Text>
     </View>
     <View class="flex-1 flex-row">
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
-        {["今日简报","我的持仓","资金流水"].map(label =>
+        {["今日简报","我的持仓","资金流水","市场与自选","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
         <View class="flex-1" />
+        <If when={health().count > 0}>
+          <Action label={local() ? "查看演示" : "查看账户"} run={() => source(!local())}/>
+        </If>
         <Action label={sidebar() ? "收起概览" : "展开概览"} run={() => sidebar.update(x=>!x)} />
       </View>
       <Scroll class="flex-1">
@@ -58,9 +94,10 @@ function App() {
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
             <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
           </View>
+          <If when={page() !== "连接与备份" && page() !== "市场与自选"}>
           <View class="flex-row items-center gap-1">
             <Action label="上次查看" run={() => preset(-1)} active={!custom() && a() === data().visit}/>
-            <Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/>
+            <If when={data().close != null}><Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/></If>
             <Action label="全部记录" run={() => preset(0)} active={!custom() && a() === 0}/>
             <Action label="自定义" run={() => custom.set(true)} active={custom()}/>
           </View>
@@ -72,7 +109,42 @@ function App() {
               <Action label="后移终点" run={() => setRange(a(),b()+1)}/>
             </View>
           </If>
+          </If>
+          <If when={page() === "连接与备份"}>
+            <View class="rounded-xl bg-white p-5 gap-1">
+              <Text class="text-lg text-[#102f3c] font-semibold">本机连接</Text>
+              <Row label="Longbridge CLI" value={connection(health().state)}/>
+              <Row label="最后同步" value={instant(health().asOf)}/>
+              <Row label="行情订阅" value={health().streaming ? "推送中" : "无实时推送"}/>
+              <Row label="期权报价" value={health().options ? "可用" : "未取得完整报价"}/>
+              <Row label="Codex" value={!health().codex ? "检查中" : !health().codex?.installed ? "未检测到服务" : health().codex?.signed_in ? "已登录" : "未登录"}/>
+              <Row label="最高窗口用量" value={health().codex?.used == null ? "未知 · 停用自动调用" : health().codex?.used + "%"}/>
+              <Row label="窗口恢复时间" value={instant(health().codex?.reset ?? null)}/>
+              <Row label="可用模型" value={String(health().codex?.models.length ?? 0)}/>
+              <Action label="立即刷新账户" active run={()=>session.refresh()}/>
+            </View>
+            <View class="rounded-xl bg-white p-5 gap-3">
+              <Text class="text-lg text-[#102f3c] font-semibold">加密备份</Text>
+              <Text class="text-sm text-[#42576a]">文件保存在 Windows 本地应用数据目录下的 LongbridgeEnhance 文件夹，恢复需要原系统凭据。仅备份账户工作区。</Text>
+              <Action label="创建加密备份" active run={()=>session.backup()}/>
+              <If when={health().backup != null}><Text>{health().backup ? "备份已写入" : "备份失败"}</Text></If>
+            </View>
+          </If>
+          <If when={page() === "市场与自选"}>
+            <View class="rounded-xl bg-white p-5 gap-2">
+              <Text class="text-lg text-[#102f3c] font-semibold">指数与关注标的</Text>
+              <If when={local()} else={<Text class="text-sm text-[#42576a]">演示空间不展示个人自选。连接长桥后切换到账户查看。</Text>}>
+                {health().marks.map(q => <View class="py-1">
+                  <Row label={(health().watchlist.includes(q.symbol) ? "★  " : "") + q.symbol} value={q.price ?? "报价缺失"}/>
+                  <Text class="text-xs text-[#637885]">{instant(q.asOf)}</Text>
+                </View>)}
+              </If>
+            </View>
+          </If>
           <If when={page() === "今日简报"}>
+            <If when={!report()}>
+              <Text class="text-sm text-[#98601f]">{a() === b() ? "等待第二份快照，当前仅展示账户余额。" : "流水不完整，无法区分本金与投资收益。"}</Text>
+            </If>
             <View class="bg-white p-5 rounded-xl gap-3">
               <View class="flex-row justify-between">
                 <View class="gap-1">
@@ -119,8 +191,8 @@ function App() {
           <If when={page() === "资金流水"}>
             <View class="rounded-xl bg-white p-5">
               <Text class="font-semibold text-[#102f3c] mb-3">区间明细</Text>
-              {data().flows.map(f=><Row label={new Date(f.at*1000).toISOString().slice(0,10)+"  ·  "+({Principal:"本金",Fee:"费用",Income:"股息与利息",Fx:"汇率"} as Record<string,string>)[f.movement]} value={amount(f.amount,true)}/>)}
-              <If when={data().flows.length===0}><Text>所选区间无记录</Text></If>
+              {data().flows.map(f=><Row label={new Date(f.at*1000).toISOString().slice(0,10)+"  ·  "+flowLabel(f.movement)} value={amount(f.amount,true)}/>)}
+              <If when={data().flows.length===0}><Text>{report() ? "所选区间无记录" : "无法确认区间流水"}</Text></If>
             </View>
           </If>
         </View>
@@ -136,7 +208,7 @@ function App() {
           </View>
           <View class="mt-3 rounded-xl p-4 bg-[#edf7f4] gap-2">
             <Text class="font-semibold text-[#006356]">数据来源</Text>
-            <Text class="text-sm text-[#42576a]">合成持仓及基准，仅供体验。未连接交易账户。</Text>
+            <Text class="text-sm text-[#42576a]">{local() ? "Longbridge · " + instant(health().asOf) : "合成持仓及基准，仅供体验。"}</Text>
           </View>
         </View>
       </If>

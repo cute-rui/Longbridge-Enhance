@@ -47,3 +47,39 @@ export function performance(series: number[][] | null, i: number): string {
   const pct = series[i][series[i].length - 1] - 100;
   return (pct > 0 ? "+" : "") + pct.toFixed(2) + "%";
 }
+
+export type Quote = { symbol: string; price: string | null; previous: string | null; asOf: number | null };
+export type Health = {
+  state: string;
+  count: number;
+  asOf: number | null;
+  streaming: boolean;
+  options: boolean;
+  revision: number;
+  backup: boolean | null;
+  marks: Quote[];
+  watchlist: string[];
+  codex: {
+    installed: boolean; signed_in: boolean; subscription: boolean;
+    used: number | null; reset: number | null; exhausted: boolean; models: string[];
+  } | null;
+};
+
+export function connection(state: string): string {
+  const messages: Record<string, string> = {
+    starting: "正在查找客户端", isolated: "合成数据环境", locked: "无法打开加密存储",
+    missing: "找不到 Longbridge CLI", offline: "已断开，等待重连", cached: "正在读取缓存",
+    unavailable: "未登录或缺少读取权限", incompatible: "接口或数据格式不兼容", connected: "已连接"
+  };
+  return messages[state] ?? "状态未知";
+}
+
+export function instant(at: number | null): string {
+  return at ? new Date(at * 1000).toISOString().slice(0, 19).replace("T", " ") + " UTC" : "暂无记录";
+}
+
+export function flowLabel(value: string | {Trade: string}): string {
+  if (typeof value === "object") return "成交净支出";
+  const labels: Record<string, string> = {Principal:"本金",Fee:"费用",Income:"股息与利息",Fx:"汇率"};
+  return labels[value] ?? "待核对";
+}

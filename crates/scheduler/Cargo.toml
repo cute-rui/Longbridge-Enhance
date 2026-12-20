@@ -1,0 +1,18 @@
+[package]
+name = "enhance-scheduler"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+enhance-engine = { path = "../engine" }
+enhance-storage = { path = "../storage" }
+longbridge-adapter = { path = "../longbridge-adapter" }
+codex-adapter = { path = "../codex-adapter" }
+serde_json = "1"
+tokio = { version = "1", features = ["time", "sync", "rt", "macros"] }
+chrono = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+zeroize = "1"

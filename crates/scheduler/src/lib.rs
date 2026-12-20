@@ -1,0 +1,240 @@
+#![forbid(unsafe_code)]
+//! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
+use chrono::Utc;
+use codex_adapter::CodexManager;
+use enhance_engine::{dashboard,ledger::History};
+use enhance_storage::{Vault,VaultError};
+use longbridge_adapter::{Feed,FeedError,Update};
+use serde_json::{json,Value};
+use std::{path::{Path,PathBuf},sync::{Arc,Mutex},time::Duration};
+use tokio::{sync::{oneshot,mpsc},time::{sleep,interval,MissedTickBehavior}};
+
+#[derive(Default)]
+struct State{
+    account:History,
+    profile:Option<String>,
+    status:&'static str,
+    codex:Option<codex_adapter::Status>,
+    marks:Vec<Value>,
+    watchlist:Vec<String>,
+    streaming:bool,
+    option_quotes:bool,
+    backed_up:Option<bool>,
+    revision:u32,
+}
+
+impl State{
+    fn load(&mut self,db:&Vault,profile:&str)->Result<(),VaultError>{
+        if self.profile.as_deref()==Some(profile){return Ok(());}
+        let mut history=db.history(profile)?;
+        history.last_visit=history.snapshots.last().map(|s|s.at);
+        self.marks=db.get(profile,"quotes","marks")?.unwrap_or_default();
+        self.watchlist=db.get(profile,"quotes","watchlist")?.unwrap_or_default();
+        self.streaming=false;
+        self.option_quotes=false;
+        self.account=history;
+        self.profile=Some(profile.into());
+        self.revision=self.revision.wrapping_add(1);
+        Ok(())
+    }
+
+    fn commit(&mut self,db:&mut Vault,profile:&str,update:Update)->Result<(),VaultError>{
+        if self.profile.as_deref()!=Some(profile){return Err(VaultError::Conflict);}
+        if self.account.snapshots.last().is_some_and(|s|s.currency!=update.snapshot.currency){
+            return Err(VaultError::Conflict);
+        }
+        let at=update.snapshot.at;
+        db.append(profile,&update.snapshot,update.flows.as_deref())?;
+        self.account.append(update.snapshot).map_err(|_|VaultError::Conflict)?;
+        match update.flows{
+            Some(entries)=>self.account.book.get_or_insert_with(Vec::new).extend(entries),
+            None=>self.account.missing_book_at.push(at),
+        }
+        self.marks=update.marks;
+        self.watchlist=update.watchlist;
+        self.streaming=update.streaming;
+        self.option_quotes=update.option_quotes;
+        self.revision=self.revision.wrapping_add(1);
+        db.put(profile,"quotes","marks",&self.marks)?;
+        db.put(profile,"quotes","watchlist",&self.watchlist)?;
+        db.put("app","profile","latest",profile)?;
+        self.status="connected";
+        Ok(())
+    }
+}
+
+type Shared=Arc<Mutex<State>>;
+enum Action{Refresh,Backup}
+
+pub struct Desktop {
+    state:Shared,
+    stop:Option<oneshot::Sender<()>>,
+    sender:mpsc::Sender<Action>,
+    worker:Option<std::thread::JoinHandle<()>>,
+}
+
+impl Desktop{
+    pub fn launch()->Self{
+        let state=Arc::new(Mutex::new(State{status:"starting",..State::default()}));
+        let (stop,halt)=oneshot::channel();
+        let (sender,commands)=mpsc::channel(4);
+        let shared=state.clone();
+        let worker=std::thread::spawn(move||{
+            if std::env::var_os("CI").is_some() {
+                status(&shared,"isolated");
+                return;
+            }
+            let Ok(runtime)=tokio::runtime::Builder::new_current_thread().enable_all().build() else{
+                status(&shared,"offline");return;
+            };
+            let Ok((vault,root))=open_store() else{status(&shared,"locked");return;};
+            runtime.block_on(async{
+                tokio::select!{
+                    _=halt=>{},
+                    _=run(vault,root,shared,commands)=>{}
+                }
+            });
+        });
+        Self{state,stop:Some(stop),sender,worker:Some(worker)}
+    }
+    pub fn refresh(&self){let _=self.sender.try_send(Action::Refresh);}
+    pub fn backup(&self){let _=self.sender.try_send(Action::Backup);}
+
+    pub fn status(&self)->Value{
+        let Ok(s)=self.state.lock() else{return json!({"state":"offline","count":0});};
+        json!({"state":s.status,"count":s.account.snapshots.len(),"codex":s.codex,
+            "streaming":s.streaming,"options":s.option_quotes,"asOf":s.account.snapshots.last().map(|v|v.at),
+            "marks":s.marks,"watchlist":s.watchlist,"revision":s.revision,"backup":s.backed_up})
+    }
+    pub fn view(&self,from:i32,to:i32)->Option<Value>{
+        let s=self.state.lock().ok()?;
+        select(&s.account,from,to)
+    }
+}
+
+pub fn select(h:&History,from:i32,to:i32)->Option<Value>{
+    let last=h.snapshots.len().checked_sub(1)?;
+    let find=|at|h.snapshots.iter().position(|v|Some(v.at)==at);
+    let start=match from{-1=>find(h.last_visit).unwrap_or(0),-2=>find(h.last_close)?,_=>usize::try_from(from).ok()?};
+    let end=if to<0{last}else{to as usize};
+    dashboard::overview(h,start,end)
+}
+
+impl Drop for Desktop{
+    fn drop(&mut self){
+        if let Some(stop)=self.stop.take(){let _=stop.send(());}
+        if let Some(thread)=self.worker.take(){let _=thread.join();}
+    }
+}
+
+#[cfg(windows)]
+fn open_store()->Result<(Vault,PathBuf),VaultError>{
+    Ok((Vault::system()?,enhance_storage::data_dir()?))
+}
+#[cfg(not(windows))]
+fn open_store()->Result<(Vault,PathBuf),VaultError>{Err(VaultError::Unsupported)}
+
+fn status(shared:&Shared,msg:&'static str){
+    if let Ok(mut s)=shared.lock(){s.status=msg;if msg!="connected"{s.streaming=false;}}
+}
+
+async fn probe_codex(root:&Path,state:Shared){
+    let dir=root.join("analysis");
+    if std::fs::create_dir_all(&dir).is_err(){return;}
+    let result=match CodexManager::connect(&dir).await{
+        Ok(mut manager)=>manager.status().await.ok(),
+        Err(_)=>None,
+    };
+    if let Ok(mut s)=state.lock(){s.codex=Some(result.unwrap_or_default());}
+}
+
+fn save_copy(db:&Vault,root:&Path,shared:&Shared){
+    let copy=root.join(format!("backup-{}.db",Utc::now().timestamp_millis()));
+    let result=db.backup(&copy).is_ok();
+    if let Ok(mut s)=shared.lock(){s.backed_up=Some(result);}
+}
+
+async fn run(mut db:Vault,root:PathBuf,shared:Shared,mut commands:mpsc::Receiver<Action>){
+    if let Ok(Some(last))=db.get::<String>("app","profile","latest"){
+        if let Ok(mut state)=shared.lock(){
+            if state.load(&db,&last).is_ok(){state.status="cached";}
+        }
+    }
+    let assistant=probe_codex(&root,shared.clone());
+    let broker=async{
+        let mut delay=2;
+        loop {
+            let error=online(&mut db,&root,&shared,&mut commands,&mut delay).await.err();
+            status(&shared,match error{
+                Some(FeedError::MissingCli)=>"missing",
+                Some(FeedError::Unavailable)=>"unavailable",
+                Some(FeedError::Contract)=>"incompatible",
+                _=>"offline",
+            });
+            tokio::select!{
+                _=sleep(Duration::from_secs(delay))=>{delay=(delay*2).min(60);},
+                action=commands.recv()=>match action{
+                    Some(Action::Backup)=>save_copy(&db,&root,&shared),
+                    Some(Action::Refresh)=>delay=2,
+                    None=>return,
+                }
+            }
+        }
+    };
+    tokio::join!(assistant,broker);
+}
+
+async fn online(db:&mut Vault,root:&Path,state:&Shared,commands:&mut mpsc::Receiver<Action>,delay:&mut u64)->longbridge_adapter::Result<()>{
+    let profile=longbridge_adapter::identity().await?.ok_or(FeedError::Unavailable)?;
+    state.lock().map_err(|_|FeedError::Offline)?.load(db,&profile).map_err(|_|FeedError::Contract)?;
+    let mut feed=Feed::connect().await?;
+    let mut timer=interval(Duration::from_secs(60));
+    timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut paint=interval(Duration::from_millis(750));
+    paint.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut dirty=false;
+    loop{
+        tokio::select!{
+            _=timer.tick()=>{
+                let last=state.lock().map_err(|_|FeedError::Offline)?.account.snapshots.last().map(|v|v.at);
+                if last.is_some_and(|stamp|stamp>=Utc::now().timestamp()){continue;}
+                let update=feed.refresh(last).await?;
+                if longbridge_adapter::identity().await?.as_deref()!=Some(&profile){return Err(FeedError::Offline);}
+                state.lock().map_err(|_|FeedError::Offline)?.commit(db,&profile,update).map_err(|_|FeedError::Contract)?;
+                *delay=2;
+            }
+            tick=feed.tick()=>{tick?;dirty=true;}
+            _=paint.tick(),if dirty=>{
+                if let Ok(mut s)=state.lock(){s.marks=feed.marks();}
+                dirty=false;
+            }
+            action=commands.recv()=>match action{
+                Some(Action::Backup)=>save_copy(db,root,state),
+                Some(Action::Refresh)=>timer.reset_immediately(),
+                None=>return Ok(()),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn reconnect_restores_only_the_selected_accounts_frames(){
+        let dir=tempfile::tempdir().unwrap();
+        let mut db=Vault::open(&dir.path().join("demo.db"),zeroize::Zeroizing::new(vec![8;32])).unwrap();
+        let mut state=State::default();
+        let demo=enhance_engine::demo::history();
+        let update=|i:usize|Update{snapshot:demo.snapshots[i].clone(),flows:Some(vec![]),watchlist:vec![],marks:vec![],streaming:true,option_quotes:false};
+        state.load(&db,"first").unwrap();
+        state.commit(&mut db,"first",update(0)).unwrap();
+        state.load(&db,"second").unwrap();
+        assert!(state.account.snapshots.is_empty());
+        assert_eq!(state.commit(&mut db,"first",update(1)),Err(VaultError::Conflict));
+        state.load(&db,"first").unwrap();
+        state.commit(&mut db,"first",update(1)).unwrap();
+        assert_eq!(select(&state.account,-1,-1).unwrap()["start"],0);
+        assert!(select(&state.account,-2,-1).is_none());
+    }
+}
