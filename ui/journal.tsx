@@ -84,7 +84,7 @@ export function MemoryPage(props:Props){
           <Action label="确认记忆" active run={()=>save({op:"Confirm",id:m.id})}/>
         </If>
         <If when={m.confirmed&&!m.expired}>
-          <Action label={m.allow_cloud?"撤回引用许可":"允许模型引用"} run={()=>save({op:"Share",id:m.id,enabled:!m.allow_cloud})}/>
+          <Action label={m.allow_cloud?"撤回引用许可":"允许模型引用类别"} run={()=>save({op:"Share",id:m.id,enabled:!m.allow_cloud})}/>
         </If>
         <Action label="修订" run={()=>{editing.set(m.id);text.set(current(m));symbol.set(m.symbol);topic.set(m.topic);review.set(m.review);}}/>
         <Action label="版本记录" run={()=>revisions.set(revisions()===m.id?0:m.id)}/>

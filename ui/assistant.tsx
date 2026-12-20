@@ -23,6 +23,7 @@ const comments:Record<string,string>={
   review_thesis:"请对照原有投资假设和失效条件复查。"
 };
 export type AnalysisState = {
+  providers:{name:string;origin:string;model:string}[];
   auto:boolean; busy:boolean; state:string; bytes:number; archive:string[];
   result:{model:string;at:number;effort:string;projection:unknown;mode:string;
     rendered:{blocks:{block:{kind:string;comment:string;dataset:string};data:unknown}[]}}|null;
@@ -49,6 +50,8 @@ function Observation(props:{name:string;data:unknown}){
 
 export function Assistant(props:{real:boolean;session:Workspace;health:Health}){
   const model=signal("");
+  const channel=signal("");
+  const consent=signal(false);
   const mode=signal("Brief");
   const preview=signal("");
   const error=signal("");
@@ -60,24 +63,35 @@ export function Assistant(props:{real:boolean;session:Workspace;health:Health}){
   };
   return <View class="gap-3">
     <View class="bg-white rounded-xl p-5 gap-3">
-      <Text class="font-semibold text-lg text-[#102f3c]">Codex · 只读分析</Text>
+      <Text class="font-semibold text-lg text-[#102f3c]">只读分析 · {channel()||"Codex"}</Text>
       <Text class="text-sm text-[#566d7b]">底栏查询在本机处理。此处可主动提交脱敏快照，原始金额、持仓数量和成本在本机填充。订阅服务可能使用已有付费额度，应用无法撤回已发生的消耗。</Text>
       <If when={props.real} else={<Text class="text-sm text-[#98601f]">演示空间不会调用云端。连接账户后可预览脱敏内容。</Text>}>
         <View class="flex-row flex-wrap">
           {Object.keys(modes).map(m=><Action label={modes[m]} active={mode()===m} run={()=>mode.set(m)}/>)}
         </View>
-        <Text class="text-sm text-[#637885]">模型</Text>
+        <View class="flex-row flex-wrap">
+          <Action label="Codex" active={!channel()} run={()=>{channel.set("");consent.set(false);}}/>
+          {status().providers.map(p=><Action label={p.name} active={channel()===p.name} run={()=>{channel.set(p.name);consent.set(false);}}/>)}
+        </View>
+        <If when={!!channel()} else={<Text class="text-sm text-[#637885]">订阅模型</Text>}>
+          {status().providers.filter(p=>p.name===channel()).map(p=><Text class="text-sm text-[#98601f]">本次接收方 {p.origin} · {p.model}。备用服务可能单独收费。每日简报仅使用 Codex。</Text>)}
+        </If>
+        <If when={!channel()}>
         <View class="flex-row flex-wrap">
           <Action label="订阅默认" active={!model()} run={()=>model.set("")}/>
           {(props.health.codex?.models??[]).map(m=><Action label={m} active={model()===m} run={()=>model.set(m)}/>)}
         </View>
+        </If>
         <Action label="预览最新快照的出站数据" run={()=>preview.set(JSON.stringify(action("preview"),null,2))}/>
         <If when={!!preview()}><Text class="text-xs text-[#42576a]">{preview()}</Text></If>
         <View class="flex-row gap-2 flex-wrap">
-          <If when={status().busy} else={<Action label="分析最新快照" active run={()=>action(mode(),model())}/>}>
+          <If when={status().busy} else={<Action label={!channel()?"分析最新快照":!consent()?"使用所选接口":"确认本次发送"} active run={()=>{
+            if(channel()&&!consent()){consent.set(true);return;}
+            action(mode(),channel()?"api/"+channel():model());consent.set(false);
+          }}/>}>
             <Action label="中断请求" run={()=>action("cancel")}/>
           </If>
-          <Action label={status().auto?"停用每日自动简报":"启用每日自动简报"} run={()=>action("automatic",status().auto?"off":"on")}/>
+          <Action label={status().auto?"停用 Codex 每日简报":"启用 Codex 每日简报"} run={()=>action("automatic",status().auto?"off":"on")}/>
         </View>
         <Text class="text-sm text-[#42576a]">{messages[status().state]??"等待请求"}{status().busy?" · 已接收 "+status().bytes+" 字节":""}</Text>
         <If when={!!error()}><Text>{error()}</Text></If>

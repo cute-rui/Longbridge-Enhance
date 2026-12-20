@@ -88,7 +88,7 @@ pub struct AnalysisRequest {
 }
 
 impl AnalysisRequest {
-    pub(super) fn instructions(&self)->String{
+    pub(super) fn instructions(&self) -> String {
         let rules="Only use supplied datasets. Return an empty comment on data blocks. FACT for portfolio.summary, portfolio.positions, portfolio.cash_flow, market.quote, market.candles, market.events and decision.history. SCENARIO for risk.stress_test and options.payoff. Use CALCULATION for other metrics. For INFERENCE or SUGGESTION use component text and one code from review_concentration, review_attribution, check_coverage, review_thesis. No numbers or prose in comments.";
         format!("{SKILL}\n{rules}")
     }
