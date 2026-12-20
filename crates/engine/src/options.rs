@@ -120,6 +120,7 @@ pub struct Analysis {
     pub expiries: Vec<Expiry>,
     pub net: Option<Greeks>,
     pub conditional: bool,
+    pub surface:Option<[[f64;5];5]>,
 }
 
 fn shape(legs: &[&Leg], held: f64, cash: f64) -> &'static str {
@@ -249,7 +250,13 @@ impl Book {
                 Some(sum)
             },
         );
+        // Local Taylor approximation. Vega is quoted per volatility point.
+        let surface=net.map(|s|std::array::from_fn(|i|{
+            let change=self.price*(i as f64-2.)*0.025;
+            std::array::from_fn(|j|s.delta*change+s.gamma*change*change/2.+s.vega*(j as f64-2.)*2.)
+        }));
         Ok(Analysis {
+            surface,
             shape: shape(&sorted, self.held, self.reserved_cash),
             expiries,
             net,

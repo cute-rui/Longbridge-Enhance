@@ -61,7 +61,7 @@ pub fn today(market: &str, now: i64) -> Option<NaiveDate> {
     )
 }
 
-fn date(v: &Value) -> Option<NaiveDate> {
+pub(super) fn date(v: &Value) -> Option<NaiveDate> {
     if let Some(text) = v.as_str() {
         return text
             .parse()

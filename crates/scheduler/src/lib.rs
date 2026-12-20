@@ -33,6 +33,7 @@ struct State {
     watchlist: Vec<String>,
     streaming: bool,
     option_quotes: bool,
+    volatility: longbridge_adapter::derivatives::Archive,
     backed_up: Option<bool>,
     revision: u32,
     workspace: u32,
@@ -50,6 +51,7 @@ impl State {
         self.watchlist = db.get(profile, "quotes", "watchlist")?.unwrap_or_default();
         self.streaming = false;
         self.option_quotes = false;
+        self.volatility=db.get(profile,"quotes","iv")?.unwrap_or_default();
         self.assistant.cancel();
         self.assistant = assistant::Assistant::load(db, profile)?;
         self.workspace = self.workspace.wrapping_add(1);
@@ -92,6 +94,10 @@ impl State {
         self.watchlist = update.watchlist;
         self.streaming = update.streaming;
         self.option_quotes = update.option_quotes;
+        let mut tape=update.contracts;
+        tape.record(&mut self.volatility);
+        db.put(profile,"quotes","iv",&self.volatility)?;
+        db.put(profile,"contracts",&at.to_string(),&tape)?;
         self.revision = self.revision.wrapping_add(1);
         db.put(profile, "quotes", "marks", &self.marks)?;
         db.put(profile, "quotes", "watchlist", &self.watchlist)?;
@@ -170,7 +176,12 @@ impl Desktop {
     }
     pub fn view(&self, from: i32, to: i32) -> Option<Value> {
         let s = self.state.lock().ok()?;
-        select(&s.account, from, to)
+        let mut view=select(&s.account, from, to)?;
+        let at=view["snapshot"]["at"].as_i64()?;
+        if let Some(db)=&s.notes.db{
+            view["tape"]=db.get::<Value>(s.profile.as_ref()?,"contracts",&at.to_string()).ok().flatten().unwrap_or_default();
+        }
+        Some(view)
     }
 }
 
@@ -361,6 +372,7 @@ mod tests {
             marks: vec![],
             streaming: true,
             option_quotes: false,
+            contracts:Default::default(),
         };
         state.load(&db, "first").unwrap();
         state.commit(&mut db, "first", update(0)).unwrap();
