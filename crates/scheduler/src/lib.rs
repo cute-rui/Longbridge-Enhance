@@ -36,8 +36,8 @@ struct State {
     option_quotes: bool,
     volatility: longbridge_adapter::derivatives::Archive,
     backed_up: Option<bool>,
-    copies:Vec<String>,
-    recovery:&'static str,
+    copies: Vec<String>,
+    recovery: &'static str,
     revision: u32,
     workspace: u32,
 }
@@ -170,8 +170,8 @@ impl Desktop {
         let _ = self.sender.try_send(Action::Backup);
     }
 
-    pub fn recover(&self,id:String){
-        let _=self.sender.try_send(Action::Recover(id));
+    pub fn recover(&self, id: String) {
+        let _ = self.sender.try_send(Action::Recover(id));
     }
 
     pub fn status(&self) -> Value {
@@ -238,28 +238,51 @@ fn status(shared: &Shared, msg: &'static str) {
     }
 }
 
-fn copies(root:&Path)->Vec<String>{
-    let mut result:Vec<_>=std::fs::read_dir(root).into_iter().flatten().flatten()
-        .filter(|e|e.file_type().is_ok_and(|t|t.is_file()))
-        .filter_map(|e|e.file_name().into_string().ok())
-        .filter_map(|name|name.strip_prefix("backup-")?.strip_suffix(".db")?.parse::<u64>().ok())
-        .filter(|stamp|(1_000_000_000_000..10_000_000_000_000).contains(stamp))
-        .map(|n|n.to_string()).collect();
-    result.sort_by(|a,b|b.cmp(a));
+fn copies(root: &Path) -> Vec<String> {
+    let mut result: Vec<_> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter_map(|name| {
+            name.strip_prefix("backup-")?
+                .strip_suffix(".db")?
+                .parse::<u64>()
+                .ok()
+        })
+        .filter(|stamp| (1_000_000_000_000..10_000_000_000_000).contains(stamp))
+        .map(|n| n.to_string())
+        .collect();
+    result.sort_by(|a, b| b.cmp(a));
     result
 }
-fn queue_restore(db:&Vault,root:&Path,state:&Shared,id:&str){
-    let msg=if id.is_empty()&&db.remove("app","restore","next").is_ok(){"cancelled"}
-        else if copies(root).iter().any(|v|v==id)&&db.put("app","restore","next",id).is_ok(){"queued"}
-        else{"error"};
-    if let Ok(mut s)=state.lock(){s.recovery=msg;}
+fn queue_restore(db: &Vault, root: &Path, state: &Shared, id: &str) {
+    let msg = if id.is_empty() && db.remove("app", "restore", "next").is_ok() {
+        "cancelled"
+    } else if copies(root).iter().any(|v| v == id) && db.put("app", "restore", "next", id).is_ok() {
+        "queued"
+    } else {
+        "error"
+    };
+    if let Ok(mut s) = state.lock() {
+        s.recovery = msg;
+    }
 }
-fn restore(db:&mut Vault,root:&Path)->&'static str{
-    let Ok(Some(id))=db.get::<String>("app","restore","next") else{return "";};
-    if db.remove("app","restore","next").is_err()||!copies(root).contains(&id){return "error";}
-    let source=root.join(format!("backup-{id}.db"));
-    let safe=root.join(format!("backup-{}.db",Utc::now().timestamp_millis()));
-    if db.recover(&source,&safe).is_ok(){"restored"}else{"error"}
+fn restore(db: &mut Vault, root: &Path) -> &'static str {
+    let Ok(Some(id)) = db.get::<String>("app", "restore", "next") else {
+        return "";
+    };
+    if db.remove("app", "restore", "next").is_err() || !copies(root).contains(&id) {
+        return "error";
+    }
+    let source = root.join(format!("backup-{id}.db"));
+    let safe = root.join(format!("backup-{}.db", Utc::now().timestamp_millis()));
+    if db.recover(&source, &safe).is_ok() {
+        "restored"
+    } else {
+        "error"
+    }
 }
 
 fn save_copy(db: &Vault, root: &Path, shared: &Shared) {
@@ -267,13 +290,16 @@ fn save_copy(db: &Vault, root: &Path, shared: &Shared) {
     let result = db.backup(&copy).is_ok();
     if let Ok(mut s) = shared.lock() {
         s.backed_up = Some(result);
-        s.copies=copies(root);
+        s.copies = copies(root);
     }
 }
 
 async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::Receiver<Action>) {
-    let outcome=restore(&mut db,&root);
-    if let Ok(mut state)=shared.lock(){state.recovery=outcome;state.copies=copies(&root);}
+    let outcome = restore(&mut db, &root);
+    if let Ok(mut state) = shared.lock() {
+        state.recovery = outcome;
+        state.copies = copies(&root);
+    }
     if let Ok(Some(last)) = db.get::<String>("app", "profile", "latest") {
         if let Ok(mut state) = shared.lock() {
             if state.load(&db, &last).is_ok() {

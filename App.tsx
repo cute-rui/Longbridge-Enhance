@@ -64,6 +64,8 @@ function App() {
     question.set("");
   };
   const sidebar = signal(true);
+  const restore = signal("");
+  const compact = signal(false);
   const custom = signal(false);
   let selected = false;
   let polls = 0;
@@ -125,7 +127,7 @@ function App() {
       </View>
       <View class="flex-1">
       <Scroll class="flex-1">
-        <View class="px-6 py-5 gap-4">
+        <View class={compact()?"px-4 py-3 gap-2":"px-6 py-5 gap-4"}>
           <View class="flex-row items-center justify-between">
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
             <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
@@ -158,19 +160,40 @@ function App() {
               <Text class="text-lg text-[#102f3c] font-semibold">本机连接</Text>
               <Row label="Longbridge CLI" value={connection(health().state)}/>
               <Row label="最后同步" value={instant(health().asOf)}/>
+              <Row label="已存快照 / 流水缺口" value={health().count+" / "+health().gaps}/>
+              <Row label="当前视图市值覆盖" value={data().concentration.marked+" / "+data().concentration.total}/>
+              <Row label="当前视图历史表现" value={data().twr==null?"缺少完整流水或区间过短":"可计算"}/>
               <Row label="行情订阅" value={health().streaming ? "推送中" : "无实时推送"}/>
               <Row label="期权报价" value={health().options ? "可用" : "未取得完整报价"}/>
               <Row label="Codex" value={!health().codex ? "检查中" : !health().codex?.installed ? "未检测到服务" : health().codex?.signed_in ? "已登录" : "未登录"}/>
               <Row label="最高窗口用量" value={health().codex?.used == null ? "未知 · 停用自动调用" : health().codex?.used + "%"}/>
               <Row label="窗口恢复时间" value={instant(health().codex?.reset ?? null)}/>
               <Row label="可用模型" value={String(health().codex?.models.length ?? 0)}/>
-              <Action label="立即刷新账户" active run={()=>session.refresh()}/>
+              <View class="flex-row">
+                <Action label="立即刷新账户" active run={()=>session.refresh()}/>
+                <Action label={compact()?"恢复标准间距":"紧凑间距"} run={()=>compact.update(v=>!v)}/>
+              </View>
             </View>
             <View class="rounded-xl bg-white p-5 gap-3">
               <Text class="text-lg text-[#102f3c] font-semibold">加密备份</Text>
               <Text class="text-sm text-[#42576a]">文件保存在 Windows 本地应用数据目录下的 LongbridgeEnhance 文件夹，恢复需要原系统凭据。仅备份账户工作区。</Text>
               <Action label="创建加密备份" active run={()=>session.backup()}/>
               <If when={health().backup != null}><Text>{health().backup ? "备份已写入" : "备份失败"}</Text></If>
+              <If when={health().recovery==="queued"} else={<View class="gap-2">
+                <If when={health().recovery==="restored"}><Text>已恢复。恢复前的数据库已备份，自动简报已关闭。</Text></If>
+                <If when={health().recovery==="error"}><Text>恢复失败，原工作区保留。</Text></If>
+                {health().copies.map(id=><Action label={"选择备份  "+instant(Number(id)/1000)} active={restore()===id} run={()=>restore.set(id)}/>)}
+                <If when={!!restore()}>
+                  <Text class="text-sm text-[#98601f]">下次启动将恢复所有工作区，恢复前保留一份当前数据库的加密副本。需要原 Windows 凭据。</Text>
+                  <View class="flex-row">
+                    <Action label="确认下次启动恢复" active run={()=>{session.recover(restore());restore.set("");}}/>
+                    <Action label="返回" run={()=>restore.set("")}/>
+                  </View>
+                </If>
+              </View>}>
+                <Text>已安排在下次启动恢复，重启前可撤销。</Text>
+                <Action label="撤销恢复" run={()=>session.recover("")}/>
+              </If>
             </View>
           </If>
           <If when={page() === "市场与自选"}>

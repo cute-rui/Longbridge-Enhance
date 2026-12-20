@@ -233,13 +233,32 @@ jobs:
           if (!(Test-Path '.nsh/out/*-setup.exe')) { throw 'Missing Windows installer' }
           Expand-Archive (Get-ChildItem .nsh/out/*.zip | Select-Object -First 1).FullName -DestinationPath "$env:RUNNER_TEMP\portable"
           if (!(Get-ChildItem "$env:RUNNER_TEMP\portable" -Recurse -Filter 'Longbridge Enhance.exe')) { throw 'Missing application' }
-          Get-FileHash .nsh/out/*.zip,.nsh/out/*-setup.exe -Algorithm SHA256 | Format-Table Hash,Path
+          Get-FileHash .nsh/out/*.zip,.nsh/out/*-setup.exe -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content -Encoding ascii .nsh/out/SHA256SUMS.txt
+      - name: Install, compare and uninstall the Windows package
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'installed'
+          $exe = (Get-ChildItem .nsh/out/*-setup.exe | Select-Object -First 1).FullName
+          $flags = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOICONS')
+          $result = Start-Process -FilePath $exe -ArgumentList ($flags + "/DIR=`"$dir`"") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'Installation failed' }
+          $app = Get-ChildItem $dir -Recurse -Filter 'Longbridge Enhance.exe' | Select-Object -First 1
+          $portable = Get-ChildItem "$env:RUNNER_TEMP\portable" -Recurse -Filter 'Longbridge Enhance.exe' | Select-Object -First 1
+          if (!$app -or (Get-FileHash $app.FullName).Hash -ne (Get-FileHash $portable.FullName).Hash) { throw 'Installed binary mismatch' }
+          $uninstaller = Get-ChildItem $dir -Filter 'unins*.exe' | Select-Object -First 1
+          $result = Start-Process -FilePath $uninstaller.FullName -ArgumentList $flags -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or (Test-Path $app.FullName)) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Longbridge-Enhance-Windows-x64
           path: |
             .nsh/out/*.zip
             .nsh/out/*-setup.exe
+            .nsh/out/SHA256SUMS.txt
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

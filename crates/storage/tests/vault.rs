@@ -43,25 +43,33 @@ fn encrypted_migration_backup_and_profile_isolation() {
 }
 
 #[test]
-fn restore_is_reversible_and_does_not_reenable_cloud(){
-    let root=tempfile::tempdir().unwrap();
-    let key=|| Zeroizing::new(vec![72;32]);
-    let snapshot=root.path().join("one.db");
-    let safety=root.path().join("two.db");
-    let mut db=Vault::open(&root.path().join("main.db"),key()).unwrap();
-    db.put("alpha","assistant","enabled",&true).unwrap();
-    db.put("alpha","memo","time",&1).unwrap();
+fn restore_is_reversible_and_does_not_reenable_cloud() {
+    let root = tempfile::tempdir().unwrap();
+    let key = || Zeroizing::new(vec![72; 32]);
+    let snapshot = root.path().join("one.db");
+    let safety = root.path().join("two.db");
+    let mut db = Vault::open(&root.path().join("main.db"), key()).unwrap();
+    db.put("alpha", "assistant", "enabled", &true).unwrap();
+    db.put("alpha", "memo", "time", &1).unwrap();
     db.backup(&snapshot).unwrap();
-    db.put("alpha","memo","time",&2).unwrap();
-    let wrong=root.path().join("wrong.db");
-    drop(Vault::open(&wrong,Zeroizing::new(vec![73;32])).unwrap());
-    assert!(db.recover(&wrong,&safety).is_err());
+    db.put("alpha", "memo", "time", &2).unwrap();
+    let wrong = root.path().join("wrong.db");
+    drop(Vault::open(&wrong, Zeroizing::new(vec![73; 32])).unwrap());
+    assert!(db.recover(&wrong, &safety).is_err());
     assert!(!safety.exists());
-    db.recover(&snapshot,&safety).unwrap();
-    assert_eq!(db.get::<i32>("alpha","memo","time").unwrap(),Some(1));
-    assert_eq!(db.get::<bool>("alpha","assistant","enabled").unwrap(),None);
-    let old=Vault::open(&safety,key()).unwrap();
-    assert_eq!(old.get::<i32>("alpha","memo","time").unwrap(),Some(2));
-    let original=Vault::open(&snapshot,key()).unwrap();
-    assert_eq!(original.get::<bool>("alpha","assistant","enabled").unwrap(),Some(true));
+    db.recover(&snapshot, &safety).unwrap();
+    assert_eq!(db.get::<i32>("alpha", "memo", "time").unwrap(), Some(1));
+    assert_eq!(
+        db.get::<bool>("alpha", "assistant", "enabled").unwrap(),
+        None
+    );
+    let old = Vault::open(&safety, key()).unwrap();
+    assert_eq!(old.get::<i32>("alpha", "memo", "time").unwrap(), Some(2));
+    let original = Vault::open(&snapshot, key()).unwrap();
+    assert_eq!(
+        original
+            .get::<bool>("alpha", "assistant", "enabled")
+            .unwrap(),
+        Some(true)
+    );
 }

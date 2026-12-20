@@ -72,6 +72,7 @@ export type Health = {
   revision: number;
   workspace: number;
   backup: boolean | null;
+  copies:string[]; recovery:string; gaps:number;
   marks: Quote[];
   watchlist: string[];
   codex: {

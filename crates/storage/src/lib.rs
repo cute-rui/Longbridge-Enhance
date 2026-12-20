@@ -212,18 +212,34 @@ impl Vault {
     /// Restore only a backup selected by the application. Keep the original copy intact.
     /// SQLite commits the replacement atomically. Prepare a private, keyed staging
     /// database first so restored preferences can never silently reactivate cloud calls.
-    pub fn recover(&mut self,source:&Path,safety:&Path)->Result<()> {
-        if !source.symlink_metadata().is_ok_and(|m|m.is_file()){return Err(VaultError::Missing);}
-        let input=connect(source,&self.key)?;
-        let status:String=input.query_row("PRAGMA integrity_check",[],|r|r.get(0))?;
-        let version:i64=input.query_row("PRAGMA user_version",[],|r|r.get(0))?;
-        if status!="ok"||version!=1{return Err(VaultError::Unsupported);}
-        let mut stage=connect(Path::new(":memory:"),&self.key)?;
-        rusqlite::backup::Backup::new(&input,&mut stage)?.run_to_completion(128,Duration::from_millis(2),None)?;
+    pub fn recover(&mut self, source: &Path, safety: &Path) -> Result<()> {
+        if !source.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return Err(VaultError::Missing);
+        }
+        let input = connect(source, &self.key)?;
+        let status: String = input.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        let version: i64 = input.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if status != "ok" || version != 1 {
+            return Err(VaultError::Unsupported);
+        }
+        let mut stage = connect(Path::new(":memory:"), &self.key)?;
+        rusqlite::backup::Backup::new(&input, &mut stage)?.run_to_completion(
+            128,
+            Duration::from_millis(2),
+            None,
+        )?;
         stage.execute("DELETE FROM records WHERE (namespace='assistant' AND name='enabled') OR namespace='restore'",[])?;
-        stage.query_row("SELECT count(*) FROM frames WHERE stamp IS NULL",[],|_|Ok(()))?;
+        stage.query_row(
+            "SELECT count(*) FROM frames WHERE stamp IS NULL",
+            [],
+            |_| Ok(()),
+        )?;
         self.backup(safety)?;
-        rusqlite::backup::Backup::new(&stage,&mut self.db)?.run_to_completion(128,Duration::from_millis(2),None)?;
+        rusqlite::backup::Backup::new(&stage, &mut self.db)?.run_to_completion(
+            128,
+            Duration::from_millis(2),
+            None,
+        )?;
         Ok(())
     }
 
