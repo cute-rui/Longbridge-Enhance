@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 #[derive(Default, Serialize, Deserialize, Clone)]
 pub struct Tape {
+    #[serde(default)]
+    pub financing:Financing,
     pub contracts: BTreeMap<String, Contract>,
     pub expiries: Option<bool>,
     pub chain: Option<bool>,
@@ -28,6 +30,14 @@ pub struct Contract {
     pub percentile: Option<f64>,
     pub greeks: Option<Greeks>,
 }
+#[derive(Default,Serialize,Deserialize,Clone)]
+pub struct Financing{
+    pub initial:Option<i64>,
+    pub maintenance:Option<i64>,
+    pub call:Option<i64>,
+    pub remaining:Option<i64>,
+}
+
 pub type Archive = BTreeMap<String, BTreeMap<NaiveDate, f64>>;
 
 impl Tape {

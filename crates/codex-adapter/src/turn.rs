@@ -139,16 +139,23 @@ impl CodexManager {
         let mut params = json!({"cwd":req.directory,"sandbox":"read-only","approvalPolicy":"never","ephemeral":true,
             "model":req.model,"modelProvider":"openai","dynamicTools":req.catalog.tools(),
             "baseInstructions":req.instructions()});
-        let (thread,transport)=match self.request("thread/start",params.clone()).await{
-            Ok(thread)=>(thread,"dynamic"),
-            Err(Error::Rejected)=>{
+        let (thread, transport) = match self.request("thread/start", params.clone()).await {
+            Ok(thread) => (thread, "dynamic"),
+            Err(Error::Rejected) => {
                 // Compatibility retry occurs before a turn exists, with identical isolation.
                 // Resolve all tool observations through a private MCP adapter instead.
-                if req.catalog.mcp_projection().map_err(|_|Error::Rejected)?!=req.catalog.projection(){return Err(Error::Rejected);}
-                params.as_object_mut().ok_or(Error::Rejected)?.remove("dynamicTools");
-                (self.request("thread/start",params).await?,"local-mcp")
-            },
-            Err(e)=>return Err(e),
+                if req.catalog.mcp_projection().map_err(|_| Error::Rejected)?
+                    != req.catalog.projection()
+                {
+                    return Err(Error::Rejected);
+                }
+                params
+                    .as_object_mut()
+                    .ok_or(Error::Rejected)?
+                    .remove("dynamicTools");
+                (self.request("thread/start", params).await?, "local-mcp")
+            }
+            Err(e) => return Err(e),
         };
         if !verify_thread(&thread) {
             return Err(Error::UnsafeConfig);

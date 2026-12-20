@@ -40,14 +40,28 @@ fn injected_tools_amounts_and_stale_refs_are_blocked() {
 }
 
 #[test]
-fn local_mcp_can_only_replay_the_same_projection(){
-    let history=demo::history();
-    let mut data=Catalog::from_view("synthetic",&history.snapshots[29],&dashboard::overview(&history,0,29).unwrap());
-    data.attach("strategy.signals",json!({"never-export":12345}));
-    let mcp=data.mcp_projection().unwrap();
-    assert_eq!(mcp,data.projection());
+fn local_mcp_can_only_replay_the_same_projection() {
+    let history = demo::history();
+    let mut data = Catalog::from_view(
+        "synthetic",
+        &history.snapshots[29],
+        &dashboard::overview(&history, 0, 29).unwrap(),
+    );
+    data.attach("strategy.signals", json!({"never-export":12345}));
+    let mcp = data.mcp_projection().unwrap();
+    assert_eq!(mcp, data.projection());
     assert!(!mcp.to_string().contains("never-export"));
-    assert!(data.mcp("tools/call",&json!({"name":"memory.confirm","arguments":{}})).is_err());
-    assert!(data.mcp("tools/call",&json!({"name":"portfolio_summary","arguments":{"raw":true}})).is_err());
-    assert!(data.mcp("resources/read",&json!({})).is_err());
+    assert!(data
+        .mcp(
+            "tools/call",
+            &json!({"name":"memory.confirm","arguments":{}})
+        )
+        .is_err());
+    assert!(data
+        .mcp(
+            "tools/call",
+            &json!({"name":"portfolio_summary","arguments":{"raw":true}})
+        )
+        .is_err());
+    assert!(data.mcp("resources/read", &json!({})).is_err());
 }

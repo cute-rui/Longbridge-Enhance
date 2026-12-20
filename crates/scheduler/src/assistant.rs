@@ -57,66 +57,132 @@ fn catalog(s: &State) -> Option<Catalog> {
             );
         }
     }
-    add_local_data(&mut data,s,frame);
+    add_local_data(&mut data, s, frame);
     Some(data)
 }
 
-fn add_local_data(data:&mut Catalog,s:&State,frame:&enhance_engine::ledger::Snapshot){
-    use enhance_engine::{journal::review,technical::indicators,market::align};
-    let notes=&s.notes;
-    data.attach("memory.propose",json!({"status":"pending_confirmation"}));
-    if let Some(day)=chrono::DateTime::from_timestamp(frame.at,0){data.approved_topics(&notes.journal,day.date_naive());}
-    if !s.watchlist.is_empty(){data.attach("market.watchlist",json!(s.watchlist));}
-    if notes.schedule.synced>0{data.attach("market.events",json!(notes.schedule.events));}
-    if let Some(bars)=notes.series.get(".VIX.US"){
-        if let Some(stats)=indicators(bars,true,None){
-            data.attach("market.vix",json!({"day":stats.day,"close":stats.close,"percentile":stats.percentile}));
-            data.attach("market.regime",json!({"day":stats.day,"percentile":stats.percentile,"samples":stats.samples}));
+fn add_local_data(data: &mut Catalog, s: &State, frame: &enhance_engine::ledger::Snapshot) {
+    use enhance_engine::{journal::review, market::align, technical::indicators};
+    let notes = &s.notes;
+    data.attach("memory.propose", json!({"status":"pending_confirmation"}));
+    if let Some(day) = chrono::DateTime::from_timestamp(frame.at, 0) {
+        data.approved_topics(&notes.journal, day.date_naive());
+    }
+    if !s.watchlist.is_empty() {
+        data.attach("market.watchlist", json!(s.watchlist));
+    }
+    if notes.schedule.synced > 0 {
+        data.attach("market.events", json!(notes.schedule.events));
+    }
+    if let Some(bars) = notes.series.get(".VIX.US") {
+        if let Some(stats) = indicators(bars, true, None) {
+            data.attach(
+                "market.vix",
+                json!({"day":stats.day,"close":stats.close,"percentile":stats.percentile}),
+            );
+            data.attach(
+                "market.regime",
+                json!({"day":stats.day,"percentile":stats.percentile,"samples":stats.samples}),
+            );
         }
     }
-    if let Some(bars)=notes.series.get(".NDX.US"){
-        if let Some(stats)=indicators(bars,false,None){
-            data.attach("technical.indicators",json!(stats));
-            data.attach("technical.support_resistance",json!({"support":stats.support,"resistance":stats.resistance}));
+    if let Some(bars) = notes.series.get(".NDX.US") {
+        if let Some(stats) = indicators(bars, false, None) {
+            data.attach("technical.indicators", json!(stats));
+            data.attach(
+                "technical.support_resistance",
+                json!({"support":stats.support,"resistance":stats.resistance}),
+            );
         }
     }
-    let tape=notes.db.as_ref().zip(s.profile.as_deref()).and_then(|(db,profile)|
-        db.get::<longbridge_adapter::derivatives::Tape>(profile,"contracts",&frame.at.to_string()).ok().flatten()).unwrap_or_default();
-    if !tape.contracts.is_empty(){
-        let expiries:Vec<_>=tape.contracts.values().filter_map(|c|c.expiry).collect();
-        let sensitivities:Vec<_>=tape.contracts.values().filter_map(|c|c.greeks).collect();
-        if !expiries.is_empty(){data.attach("options.expirations",json!(expiries));}
-        if !sensitivities.is_empty(){data.attach("options.greeks",json!(sensitivities));}
-        let mut roots=std::collections::BTreeMap::<String,Vec<String>>::new();
-        for (symbol,contract) in &tape.contracts{
-            if let Some(name)=&contract.underlying{roots.entry(name.clone()).or_default().push(symbol.clone());}
+    let tape = notes
+        .db
+        .as_ref()
+        .zip(s.profile.as_deref())
+        .and_then(|(db, profile)| {
+            db.get::<longbridge_adapter::derivatives::Tape>(
+                profile,
+                "contracts",
+                &frame.at.to_string(),
+            )
+            .ok()
+            .flatten()
+        })
+        .unwrap_or_default();
+    if !tape.contracts.is_empty() {
+        let expiries: Vec<_> = tape.contracts.values().filter_map(|c| c.expiry).collect();
+        let sensitivities: Vec<_> = tape.contracts.values().filter_map(|c| c.greeks).collect();
+        if !expiries.is_empty() {
+            data.attach("options.expirations", json!(expiries));
         }
-        if !roots.is_empty(){data.attach("options.groups",json!({"candidates":roots,"confirmed":false}));}
-    }
-    if let Some(report)=notes.policy.as_ref().unwrap_or(&super::exposure::Policy::default()).report(&s.account,s.account.snapshots.len()-1,&tape){
-        data.attach("risk.exposure",report);
-    }
-    if let Some(case)=&notes.option_case{
-        if case["at"]==frame.at{data.attach("options.payoff",case["result"].clone());}
-    }
-    if !notes.journal.decisions.is_empty(){
-        let mut reviews=vec![];
-        for entry in notes.journal.decisions.values(){
-            if let Some(bars)=notes.series.get(&entry.symbol){
-                let benchmark=notes.series.get(".NDX.US").filter(|_|entry.symbol.ends_with(".US")).map(Vec::as_slice).unwrap_or_default();
-                reviews.extend(review(entry,&align(bars,benchmark)));
+        if !sensitivities.is_empty() {
+            data.attach("options.greeks", json!(sensitivities));
+        }
+        let mut roots = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for (symbol, contract) in &tape.contracts {
+            if let Some(name) = &contract.underlying {
+                roots.entry(name.clone()).or_default().push(symbol.clone());
             }
         }
-        data.attach("decision.history",json!({"samples":notes.journal.decisions.len()}));
-        if !reviews.is_empty(){data.attach("decision.review",json!(reviews));}
+        if !roots.is_empty() {
+            data.attach(
+                "options.groups",
+                json!({"candidates":roots,"confirmed":false}),
+            );
+        }
     }
-    if !notes.shadows.is_empty(){data.attach("strategy.list",json!(notes.shadows.keys().collect::<Vec<_>>()));}
-    if let Some(study)=&notes.study{
-        data.attach("strategy.draft",study["draft"].clone());
-        data.attach("strategy.validate",json!({"valid":true}));
-        data.attach("strategy.backtest",json!({"summary":study["summary"],"dates":study["dates"]}));
-        data.attach("strategy.compare",study["comparisons"].clone());
-        data.attach("strategy.signals",json!({"pending":study["pending"],"dates":study["dates"]}));
+    if let Some(report) = notes
+        .policy
+        .as_ref()
+        .unwrap_or(&super::exposure::Policy::default())
+        .report(&s.account, s.account.snapshots.len() - 1, &tape)
+    {
+        data.attach("risk.exposure", report);
+    }
+    if let Some(case) = &notes.option_case {
+        if case["at"] == frame.at {
+            data.attach("options.payoff", case["result"].clone());
+        }
+    }
+    if !notes.journal.decisions.is_empty() {
+        let mut reviews = vec![];
+        for entry in notes.journal.decisions.values() {
+            if let Some(bars) = notes.series.get(&entry.symbol) {
+                let benchmark = notes
+                    .series
+                    .get(".NDX.US")
+                    .filter(|_| entry.symbol.ends_with(".US"))
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                reviews.extend(review(entry, &align(bars, benchmark)));
+            }
+        }
+        data.attach(
+            "decision.history",
+            json!({"samples":notes.journal.decisions.len()}),
+        );
+        if !reviews.is_empty() {
+            data.attach("decision.review", json!(reviews));
+        }
+    }
+    if !notes.shadows.is_empty() {
+        data.attach(
+            "strategy.list",
+            json!(notes.shadows.keys().collect::<Vec<_>>()),
+        );
+    }
+    if let Some(study) = &notes.study {
+        data.attach("strategy.draft", study["draft"].clone());
+        data.attach("strategy.validate", json!({"valid":true}));
+        data.attach(
+            "strategy.backtest",
+            json!({"summary":study["summary"],"dates":study["dates"]}),
+        );
+        data.attach("strategy.compare", study["comparisons"].clone());
+        data.attach(
+            "strategy.signals",
+            json!({"pending":study["pending"],"dates":study["dates"]}),
+        );
     }
 }
 
@@ -130,16 +196,21 @@ impl Desktop {
         let profile = s.profile.as_deref()?;
         let db = s.notes.db.as_ref()?;
         match action {
-            "scenario"=>{
-                if param.len()>64000{return None;}
-                let input:Value=serde_json::from_str(param).ok()?;
-                let at=s.account.snapshots.last()?.at;
-                if input["at"]!=at{return None;}
-                let book:enhance_engine::options::Book=serde_json::from_value(input["book"].clone()).ok()?;
-                let result=book.analyze().ok()?;
-                let case=json!({"at":at,"result":result});
-                db.put(profile,"quotes","case",&case).ok()?;
-                s.notes.option_case=Some(case);
+            "scenario" => {
+                if param.len() > 64000 {
+                    return None;
+                }
+                let input: Value = serde_json::from_str(param).ok()?;
+                let at = s.account.snapshots.last()?.at;
+                if input["at"] != at {
+                    return None;
+                }
+                let book: enhance_engine::options::Book =
+                    serde_json::from_value(input["book"].clone()).ok()?;
+                let result = book.analyze().ok()?;
+                let case = json!({"at":at,"result":result});
+                db.put(profile, "quotes", "case", &case).ok()?;
+                s.notes.option_case = Some(case);
                 Some(json!(true))
             }
             "preview" => Some(catalog(&s)?.projection()),
@@ -278,7 +349,11 @@ fn finish(s: &mut State, task: &Task, outcome: Result<Value, Error>) -> Result<(
         Ok(mut report) => {
             let db = s.notes.db.as_ref().ok_or(VaultError::Missing)?;
             report["at"] = json!(task.snapshot);
-            report["frame"]=json!(s.account.snapshots.binary_search_by_key(&task.snapshot,|v|v.at).ok());
+            report["frame"] = json!(s
+                .account
+                .snapshots
+                .binary_search_by_key(&task.snapshot, |v| v.at)
+                .ok());
             report["projection"] = task.req.catalog.projection();
             report["mode"] = json!(task.req.mode);
             report["versions"] = json!({"skill":1,"data":1,"risk":1,"strategy":1});

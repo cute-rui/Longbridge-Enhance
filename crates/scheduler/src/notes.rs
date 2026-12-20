@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 /// Journal access is only available to explicit desktop commands, never dynamic tools.
 #[derive(Default)]
 pub(super) struct Notes {
-    pub(super) study:Option<Value>,
-    pub(super) option_case:Option<Value>,
+    pub(super) study: Option<Value>,
+    pub(super) option_case: Option<Value>,
     pub(super) policy: Option<super::exposure::Policy>,
     pub(super) audit: Option<enhance_engine::behavior::Audit>,
     pub(super) schedule: longbridge_adapter::calendar::Schedule,
@@ -25,8 +25,8 @@ pub(super) struct Notes {
 impl Notes {
     pub(super) fn load(db: &Vault, profile: &str) -> Result<Self, VaultError> {
         Ok(Self {
-            study:db.get(profile,"strategies","last-study")?,
-            option_case:db.get(profile,"quotes","case")?,
+            study: db.get(profile, "strategies", "last-study")?,
+            option_case: db.get(profile, "quotes", "case")?,
             policy: db.get(profile, "risk", "limits")?,
             audit: db.get(profile, "review", "month")?,
             schedule: db.get(profile, "market", "schedule")?.unwrap_or_default(),
