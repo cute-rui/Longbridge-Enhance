@@ -4,7 +4,7 @@ export type Holding = {
   symbol: string;
   kind: "Stock" | "Etf" | "Option";
   units: string;
-  value: number;
+  value: number | null;
   basis: number | null;
 };
 export type Report = {

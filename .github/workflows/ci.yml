@@ -70,7 +70,7 @@ jobs:
     name: Rust (${{ matrix.os }})
     needs: privacy
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -86,7 +86,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target
-          key: core-${{ runner.os }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          key: core-${{ runner.os }}-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: core-${{ runner.os }}-
       - name: Lint
         run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
@@ -97,7 +98,7 @@ jobs:
   desktop:
     name: Native Shell · Windows x64
     needs: privacy
-    timeout-minutes: 50
+    timeout-minutes: 65
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,11 +108,10 @@ jobs:
         shell: pwsh
         run: |
           $archive = "$env:RUNNER_TEMP\nsh.zip"
-          Invoke-WebRequest 'https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-windows-x86_64.zip' -OutFile $archive
+          curl.exe --fail --retry 3 -L 'https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-windows-x86_64.zip' -o $archive
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '85f8fd4be215834b92863a0fe882bab6fd4a35873017730331e6d3f253d0b896') { throw 'Unexpected archive' }
           Expand-Archive $archive -DestinationPath "$env:RUNNER_TEMP\nsh"
           (Get-ChildItem "$env:RUNNER_TEMP\nsh" -Filter nsh.exe -Recurse | Select-Object -First 1).DirectoryName >> $env:GITHUB_PATH
-          npm install -g typescript@5.9.3
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

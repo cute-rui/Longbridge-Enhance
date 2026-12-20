@@ -1,4 +1,4 @@
-import { If, mount, Scroll, signal, Text, View } from "nsh";
+import { mount, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { PerformanceChart } from "enhance-native";
 import { amount, overview, performance } from "./ui/model";
@@ -113,7 +113,7 @@ function App() {
               <Row label="持有数量" value={p.units}/>
               <Row label="市值" value={amount(p.value)}/>
               <Row label="总成本" value={amount(p.basis)}/>
-              <Row label="浮动盈亏" value={amount(p.basis == null ? null : p.value - p.basis,true)}/>
+              <Row label="浮动盈亏" value={amount(p.basis == null || p.value == null ? null : p.value - p.basis,true)}/>
             </View>)}
           </If>
           <If when={page() === "资金流水"}>
