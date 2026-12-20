@@ -67,27 +67,45 @@ fn nav(history: &History, frames: &[Snapshot]) -> Option<Vec<f64>> {
 }
 
 /// Preserve the full calculation series and transfer a bounded chart to the UI.
-fn plot(nav:&[f64],frames:&[Snapshot])->Vec<Vec<f64>>{
-    let n=nav.len();
-    let indices:Vec<_>=if n<=1024{(0..n).collect()}else{
-        (0..1024).map(|i|i*(n-1)/1023).collect()
+fn plot(nav: &[f64], frames: &[Snapshot]) -> Vec<Vec<f64>> {
+    let n = nav.len();
+    let indices: Vec<_> = if n <= 1024 {
+        (0..n).collect()
+    } else {
+        (0..1024).map(|i| i * (n - 1) / 1023).collect()
     };
-    let mut lines=vec![indices.iter().map(|&i|nav[i]).collect()];
-    if let Some(base)=frames.first().and_then(|s|s.benchmark){
-        if frames.iter().all(|s|s.benchmark.is_some()){
-            lines.push(indices.iter().map(|&i|100.*frames[i].benchmark.unwrap_or_default()/base).collect());
+    let mut lines = vec![indices.iter().map(|&i| nav[i]).collect()];
+    if let Some(base) = frames.first().and_then(|s| s.benchmark) {
+        if frames.iter().all(|s| s.benchmark.is_some()) {
+            lines.push(
+                indices
+                    .iter()
+                    .map(|&i| 100. * frames[i].benchmark.unwrap_or_default() / base)
+                    .collect(),
+            );
         }
     }
     lines
 }
 
-pub fn indices(history:&History,start:&str,end:&str)->Option<[usize;2]>{
-    let midnight=|day:&str|Some(day.parse::<chrono::NaiveDate>().ok()?.and_hms_opt(0,0,0)?.and_utc().timestamp());
-    let from=midnight(start)?;
-    let to=midnight(end)?+86400;
-    let a=history.snapshots.partition_point(|s|s.at<from);
-    let b=history.snapshots.partition_point(|s|s.at<to).checked_sub(1)?;
-    (a<b).then_some([a,b])
+pub fn indices(history: &History, start: &str, end: &str) -> Option<[usize; 2]> {
+    let midnight = |day: &str| {
+        Some(
+            day.parse::<chrono::NaiveDate>()
+                .ok()?
+                .and_hms_opt(0, 0, 0)?
+                .and_utc()
+                .timestamp(),
+        )
+    };
+    let from = midnight(start)?;
+    let to = midnight(end)? + 86400;
+    let a = history.snapshots.partition_point(|s| s.at < from);
+    let b = history
+        .snapshots
+        .partition_point(|s| s.at < to)
+        .checked_sub(1)?;
+    (a < b).then_some([a, b])
 }
 
 pub fn overview(history: &History, start: usize, end: usize) -> Option<Value> {
@@ -140,10 +158,15 @@ pub fn overview(history: &History, start: usize, end: usize) -> Option<Value> {
         .as_ref()
         .and_then(|v| v.last())
         .map(|v| v / 100. - 1.);
-    let start_mix=risk::concentration(&s.positions);
-    let end_mix=risk::concentration(&e.positions);
-    let index=|at:Option<i64>|history.snapshots.binary_search_by_key(&at?,|v|v.at).ok();
-    let shares=|f:&Snapshot|f.positions.iter().filter(|p|p.kind==Kind::Option).count();
+    let start_mix = risk::concentration(&s.positions);
+    let end_mix = risk::concentration(&e.positions);
+    let index = |at: Option<i64>| history.snapshots.binary_search_by_key(&at?, |v| v.at).ok();
+    let shares = |f: &Snapshot| {
+        f.positions
+            .iter()
+            .filter(|p| p.kind == Kind::Option)
+            .count()
+    };
     Some(json!({
         "initial":{"cash":s.cash,"net":s.net,"hhi":start_mix.hhi,"options":shares(s),"at":s.at},
         "options":shares(e),"count":history.snapshots.len(),
@@ -157,23 +180,23 @@ pub fn overview(history: &History, start: usize, end: usize) -> Option<Value> {
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn bounded_chart_keeps_both_endpoints_without_an_index(){
-        let mut h=crate::demo::history();
-        let mut template=h.snapshots.last().unwrap().clone();
-        template.benchmark=None;
-        for _ in 0..2000{
-            template.at+=60;
+    fn bounded_chart_keeps_both_endpoints_without_an_index() {
+        let mut h = crate::demo::history();
+        let mut template = h.snapshots.last().unwrap().clone();
+        template.benchmark = None;
+        for _ in 0..2000 {
+            template.at += 60;
             h.append(template.clone()).unwrap();
         }
-        let view=overview(&h,0,h.snapshots.len()-1).unwrap();
-        assert_eq!(view["curves"].as_array().unwrap().len(),1);
-        let nav=view["curves"][0].as_array().unwrap();
-        assert_eq!(nav.len(),1024);
-        assert_eq!(nav[0],100.);
-        let full=indices(&h,&date(h.snapshots[0].at),&date(template.at)).unwrap();
-        assert_eq!(full,[0,h.snapshots.len()-1]);
+        let view = overview(&h, 0, h.snapshots.len() - 1).unwrap();
+        assert_eq!(view["curves"].as_array().unwrap().len(), 1);
+        let nav = view["curves"][0].as_array().unwrap();
+        assert_eq!(nav.len(), 1024);
+        assert_eq!(nav[0], 100.);
+        let full = indices(&h, &date(h.snapshots[0].at), &date(template.at)).unwrap();
+        assert_eq!(full, [0, h.snapshots.len() - 1]);
     }
 }

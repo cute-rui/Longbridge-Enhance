@@ -77,8 +77,8 @@ impl Workspace {
     }
 
     /// Resolve an inclusive UTC date window to snapshot indices.
-    pub fn indices(&self,real:bool,from:String,to:String)->String{
-        serde_json::json!(self.inner.indices(real,&from,&to)).to_string()
+    pub fn indices(&self, real: bool, from: String, to: String) -> String {
+        serde_json::json!(self.inner.indices(real, &from, &to)).to_string()
     }
 
     /// Inspect projected inputs, request or interrupt an analysis, and open encrypted reports.

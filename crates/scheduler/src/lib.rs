@@ -182,9 +182,12 @@ impl Desktop {
             "streaming":s.streaming,"options":s.option_quotes,"asOf":s.account.snapshots.last().map(|v|v.at),
             "marks":s.marks,"watchlist":s.watchlist,"revision":s.revision,"backup":s.backed_up,"copies":s.copies,"recovery":s.recovery,"gaps":s.account.missing_book_at.len()})
     }
-    pub fn indices(&self,real:bool,from:&str,to:&str)->Option<[usize;2]>{
-        if real{dashboard::indices(&self.state.lock().ok()?.account,from,to)}
-        else{dashboard::indices(&enhance_engine::demo::history(),from,to)}
+    pub fn indices(&self, real: bool, from: &str, to: &str) -> Option<[usize; 2]> {
+        if real {
+            dashboard::indices(&self.state.lock().ok()?.account, from, to)
+        } else {
+            dashboard::indices(&enhance_engine::demo::history(), from, to)
+        }
     }
     pub fn view(&self, from: i32, to: i32) -> Option<Value> {
         let s = self.state.lock().ok()?;
