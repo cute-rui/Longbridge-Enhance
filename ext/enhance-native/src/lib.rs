@@ -71,13 +71,24 @@ impl Workspace {
     }
 
     /// Apply an explicit local journal edit or read the current version.
-    pub fn journal(&self, real:bool, raw:String)->String{
-        self.inner.journal(real,&raw).unwrap_or_default().to_string()
+    pub fn journal(&self, real: bool, raw: String) -> String {
+        self.inner
+            .journal(real, &raw)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// Calculate technical indicators using only completed daily candles.
+    pub fn technical(&self,real:bool,symbol:String)->String{
+        self.inner.technical(real,&symbol).unwrap_or_default().to_string()
     }
 
     /// Read only completed, cached daily bars.
-    pub fn bars(&self, real:bool, symbol:String)->String{
-        self.inner.bars(real,&symbol).unwrap_or_default().to_string()
+    pub fn bars(&self, real: bool, symbol: String) -> String {
+        self.inner
+            .bars(real, &symbol)
+            .unwrap_or_default()
+            .to_string()
     }
 
     /// Request a fresh sync.

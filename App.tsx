@@ -5,6 +5,7 @@ import { amount, overview, performance, connection, instant, flowLabel, type Hea
 
 import { Action, Row } from "./ui/controls";
 import { DecisionPage, MemoryPage } from "./ui/journal";
+import { Market } from "./ui/market";
 import { Risk } from "./ui/risk";
 import { Options } from "./ui/options";
 
@@ -127,15 +128,7 @@ function App() {
             </View>
           </If>
           <If when={page() === "市场与自选"}>
-            <View class="rounded-xl bg-white p-5 gap-2">
-              <Text class="text-lg text-[#102f3c] font-semibold">指数与关注标的</Text>
-              <If when={local()} else={<Text class="text-sm text-[#42576a]">演示空间不展示个人自选。连接长桥后切换到账户查看。</Text>}>
-                {health().marks.map(q => <View class="py-1">
-                  <Row label={(health().watchlist.includes(q.symbol) ? "★  " : "") + q.symbol} value={q.price ?? "报价缺失"}/>
-                  <Text class="text-xs text-[#637885]">{instant(q.asOf)}</Text>
-                </View>)}
-              </If>
-            </View>
+            <Market session={session} real={local()} data={data()} health={health()} initial=".NDX.US"/>
           </If>
           <If when={page() === "今日简报"}>
             <If when={!report()}>

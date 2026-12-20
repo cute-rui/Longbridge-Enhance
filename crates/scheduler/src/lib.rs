@@ -20,8 +20,8 @@ use tokio::{
 #[derive(Default)]
 struct State {
     account: History,
-    notes:notes::Notes,
-    sandbox:notes::Notes,
+    notes: notes::Notes,
+    sandbox: notes::Notes,
     profile: Option<String>,
     status: &'static str,
     codex: Option<codex_adapter::Status>,
@@ -40,13 +40,13 @@ impl State {
         }
         let mut history = db.history(profile)?;
         history.last_visit = history.snapshots.last().map(|s| s.at);
-        let notes=notes::Notes::load(db,profile)?;
-        let marks=db.get(profile,"quotes","marks")?.unwrap_or_default();
+        let notes = notes::Notes::load(db, profile)?;
+        let marks = db.get(profile, "quotes", "marks")?.unwrap_or_default();
         self.watchlist = db.get(profile, "quotes", "watchlist")?.unwrap_or_default();
         self.streaming = false;
         self.option_quotes = false;
-        self.notes=notes;
-        self.marks=marks;
+        self.notes = notes;
+        self.marks = marks;
         self.account = history;
         self.profile = Some(profile.into());
         self.revision = self.revision.wrapping_add(1);
@@ -264,7 +264,9 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
     tokio::join!(assistant, broker);
 }
 
-fn at_least_an_hour(stamp:i64)->bool{Utc::now().timestamp()-stamp>=3600}
+fn at_least_an_hour(stamp: i64) -> bool {
+    Utc::now().timestamp() - stamp >= 3600
+}
 
 async fn online(
     db: &mut Vault,
@@ -287,10 +289,10 @@ async fn online(
     let mut paint = interval(Duration::from_millis(750));
     paint.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut dirty = false;
-    let mut daily=interval(Duration::from_secs(2));
+    let mut daily = interval(Duration::from_secs(2));
     daily.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut requests=std::collections::VecDeque::<String>::new();
-    let mut last_sync=None;
+    let mut requests = std::collections::VecDeque::<String>::new();
+    let mut last_sync = None;
     loop {
         tokio::select! {
             _=timer.tick()=>{
@@ -299,7 +301,7 @@ async fn online(
                 let update=feed.refresh(last).await?;
                 if longbridge_adapter::identity().await?.as_deref()!=Some(&profile){return Err(FeedError::Offline);}
                 state.lock().map_err(|_|FeedError::Offline)?.commit(db,&profile,update).map_err(|_|FeedError::Contract)?;
-                if last_sync.is_none_or(|stamp|at_least_an_hour(stamp)){
+                if last_sync.is_none_or(at_least_an_hour){
                     let s=state.lock().map_err(|_|FeedError::Offline)?;
                     requests.extend(longbridge_adapter::BENCHMARKS.map(String::from));
                     if let Some(snap)=s.account.snapshots.last(){

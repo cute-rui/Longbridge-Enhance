@@ -109,9 +109,9 @@ impl Vault {
         Ok(Self { db, key })
     }
 
-    pub fn second_connection(&self)->Result<Self>{
-        let path=self.db.path().ok_or(VaultError::Missing)?;
-        Self::open(Path::new(path),self.key.clone())
+    pub fn second_connection(&self) -> Result<Self> {
+        let path = self.db.path().ok_or(VaultError::Missing)?;
+        Self::open(Path::new(path), self.key.clone())
     }
 
     pub fn append(
