@@ -65,6 +65,7 @@ impl Feed {
         &mut self,
         symbol: &str,
         last: Option<chrono::NaiveDate>,
+        closed_today:bool,
     ) -> Result<Vec<enhance_engine::market::Bar>> {
         if !decode::symbol_ok(symbol) {
             return Err(FeedError::Contract);
@@ -78,7 +79,7 @@ impl Feed {
         };
         let request = last.map_or(Read::Daily(symbol), |date| Read::Since(symbol, date));
         let raw = self.0.wire.call(request).await?;
-        decode::candles(&raw, zone, Utc::now())
+        decode::candles(&raw, zone, Utc::now(),closed_today)
     }
 
     pub async fn refresh(&mut self, last: Option<i64>) -> Result<Update> {
@@ -169,7 +170,10 @@ impl Feed {
             .filter(|(s, _)| refreshed.contains(s))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        let snapshot = decode::snapshot(at, &balances, &positions, &fresh)?;
+        let fx=if positions.iter().any(|p|p["currency"]!=balances[0]["currency"]){
+            audit::read(&["exchange-rate"]).await.unwrap_or_default()
+        }else{Value::Null};
+        let snapshot = decode::snapshot(at, &balances, &positions, &fresh,&fx)?;
         let mut contracts = self.derivatives(&options, &positions, &fresh).await;
         let account = &balances[0];
         contracts.financing = derivatives::Financing {
@@ -264,7 +268,7 @@ mod tests {
                     .as_deref(),
                 Some("Put")
             );
-            assert_eq!(feed.daily("DEMO.US", None).await.unwrap()[0].close, 99.);
+            assert_eq!(feed.daily("DEMO.US", None,false).await.unwrap()[0].close, 99.);
             feed.tick().await.unwrap();
             assert!(feed
                 .marks()

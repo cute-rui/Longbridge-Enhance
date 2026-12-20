@@ -57,7 +57,7 @@ fn hold(start: &Snapshot, end: &Snapshot, report: &Attribution, audit: &Audit) -
         return None;
     }
     let mut total =
-        i128::from(start.net) + report.principal + report.fx + report.income + report.fees;
+        i128::from(start.net) + report.principal + report.fx - report.translation + report.income + report.fees;
     for p in &start.positions {
         let mut matches = end.positions.iter().filter(|v| v.symbol == p.symbol);
         let mark = matches.next()?;

@@ -34,6 +34,11 @@ impl Desk {
             .unwrap_or_default()
     }
 
+    /// Simulate a cash-funded change and a common shock to translated holdings.
+    pub fn allocation(raw:String,symbol:String,weight:f64,fx:f64)->String{
+        let Ok(frame)=serde_json::from_str(&raw)else{return "null".into();};
+        serde_json::json!(enhance_engine::risk::allocation(&frame,&symbol,weight,fx)).to_string()
+    }
     /// Calculate expiry scenarios from explicit local terms.
     pub fn payoff(raw: String) -> String {
         use enhance_engine::options::{Book, Problem};

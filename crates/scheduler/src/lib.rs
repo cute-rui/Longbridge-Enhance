@@ -399,9 +399,10 @@ async fn online(
             _=daily.tick(),if !requests.is_empty()=>{
                 let Some(name)=requests.pop_front() else{continue;};
                 let last=state.lock().map_err(|_|FeedError::Offline)?.notes.series.get(&name).and_then(|bars|bars.last()).map(|v|v.day);
-                if let Ok(mut rows)=feed.daily(&name,last).await{
+                let closed=state.lock().map_err(|_|FeedError::Offline)?.notes.schedule.closed_today(&name,Utc::now().timestamp());
+                if let Ok(mut rows)=feed.daily(&name,last,closed).await{
                     let corrected=state.lock().map_err(|_|FeedError::Offline)?.notes.series.get(&name).and_then(|bars|bars.last()).zip(rows.first()).is_some_and(|(a,b)|a.day==b.day&&a.close!=b.close);
-                    if corrected{rows=feed.daily(&name,None).await?;}
+                    if corrected{rows=feed.daily(&name,None,closed).await?;}
                     let mut s=state.lock().map_err(|_|FeedError::Offline)?;
                     let old=if corrected{&[][..]}else{s.notes.series.get(&name).map(Vec::as_slice).unwrap_or_default()};
                     if let Some(merged)=enhance_engine::market::merge(old,&rows){

@@ -75,16 +75,37 @@ pub fn positions(payload: &Value) -> Result<Vec<&Value>> {
     Ok(rows)
 }
 
+/// CLI convention: one unit of "other" buys average_rate units of "base".
+fn conversions(currency:&str,raw:&Value)->BTreeMap<String,Decimal>{
+    let mut rates=BTreeMap::from([(currency.to_string(),Decimal::ONE)]);
+    let Some(pairs)=raw["exchanges"].as_array()else{return rates;};
+    for _ in 0..pairs.len().min(8){
+        let count=rates.len();
+        for row in pairs.iter().take(1024){
+            let (Some(base),Some(other),Some(rate))=(row["base_currency"].as_str(),row["other_currency"].as_str(),dec(&row["average_rate"]).filter(|d|*d>Decimal::ZERO))else{continue;};
+            match (rates.get(base).copied(),rates.get(other).copied()){
+                (Some(v),None)=>if let Some(n)=v.checked_mul(rate){rates.insert(other.into(),n);},
+                (None,Some(v))=>if let Some(n)=v.checked_div(rate){rates.insert(base.into(),n);},
+                _=>{}
+            }
+        }
+        if rates.len()==count{break;}
+    }
+    rates
+}
+
 pub fn snapshot(
     at: i64,
     balances: &Value,
     positions: &[&Value],
     quotes: &BTreeMap<String, Value>,
+    fx:&Value,
 ) -> Result<Snapshot> {
     let [balance] = balances.as_array().ok_or(Contract)?.as_slice() else {
         return Err(Contract);
     };
     let currency = balance["currency"].as_str().ok_or(Contract)?;
+    let rates=conversions(currency,fx);
     let mut holdings = Vec::new();
     for item in positions {
         let symbol = item["symbol"].as_str().ok_or(Contract)?;
@@ -105,14 +126,18 @@ pub fn snapshot(
         } else {
             Some(Decimal::ONE)
         };
+        let native=item["currency"].as_str().unwrap_or_default();
+        let rate=rates.get(native).copied().filter(|r|*r>Decimal::ZERO);
+        let conversion=if native==currency{None}else{
+            rate.and_then(|r|r.checked_mul(Decimal::from(1_000_000_000)).and_then(|v|v.round().to_i64()))
+                .filter(|n|*n>0).map(|rate_nano|Conversion{native:native.into(),rate_nano})
+        };
         let mark = |price: &Value| {
-            if item["currency"] != currency {
-                return None;
-            }
+            if native!=currency&&conversion.is_none(){return None;}
             cents(
                 quantity
                     .checked_mul(multiplier?)?
-                    .checked_mul(dec(price)?)?,
+                    .checked_mul(dec(price)?)?.checked_mul(rate?)?,
             )
         };
         holdings.push(Holding {
@@ -121,6 +146,7 @@ pub fn snapshot(
             units: quantity.normalize().to_string(),
             value: mark(&quote["last_done"]),
             basis: mark(&item["cost_price"]),
+            conversion,
         });
     }
     let benchmark = quotes
@@ -206,6 +232,7 @@ pub fn candles(
     raw: &Value,
     zone: chrono_tz::Tz,
     now: chrono::DateTime<chrono::Utc>,
+    closed_today:bool,
 ) -> Result<Vec<enhance_engine::market::Bar>> {
     let today = now.with_timezone(&zone).date_naive();
     let mut out = Vec::new();
@@ -214,7 +241,7 @@ pub fn candles(
             .ok_or(Contract)?
             .with_timezone(&zone)
             .date_naive();
-        if day > today || (day == today && p["confirmed"] != true) {
+        if day > today || (day == today && p["confirmed"] != true && !(closed_today&&p["confirmed"].is_null())) {
             continue;
         }
         let number = |k: &str| dec(&p[k]).and_then(|v| v.to_f64()).ok_or(Contract);
@@ -257,6 +284,7 @@ mod tests {
             &json!([{"currency":"USD","net_assets":"40","total_cash":"3.05"}]),
             &rows,
             &q,
+            &Value::Null,
         )
         .unwrap();
         assert_eq!(snap.positions[0].basis, Some(253));
@@ -265,6 +293,30 @@ mod tests {
         assert_eq!(snap.positions[1].value, None);
         assert_eq!(snap.positions[2].value, None);
         assert!(!snap.complete_marks);
+    }
+
+    #[test]
+    fn rates_resolve_inverse_and_cross_without_converting_historical_cash(){
+        let raw=json!({"exchanges":[
+            {"base_currency":"AAA","other_currency":"BBB","average_rate":"4"},
+            {"base_currency":"AAA","other_currency":"USD","average_rate":"8"}
+        ]});
+        let rates=conversions("USD",&raw);
+        assert_eq!(rates["AAA"].normalize().to_string(),"0.125");
+        assert_eq!(rates["BBB"].normalize().to_string(),"0.5");
+        let position=json!({"symbol":"DEMO.US","quantity":"2","cost_price":"12","currency":"BBB"});
+        let account=json!([{"currency":"USD","net_assets":"20","total_cash":"10"}]);
+        let marks=BTreeMap::from([("DEMO.US".into(),json!({"last_done":"10"}))]);
+        let a=snapshot(1,&account,&[&position],&marks,&raw).unwrap();
+        assert_eq!(a.positions[0].value,Some(1000));
+        let mut changed=raw.clone();
+        changed["exchanges"][0]["average_rate"]=json!("6");
+        let mut b=snapshot(2,&account,&[&position],&marks,&changed).unwrap();
+        b.net+=500;
+        let result=reconcile(&a,&b,Some(&[]),None).unwrap();
+        assert_eq!((result.fx,result.equity,result.residual),(500,Some(0),0));
+        let flows=json!([{"transaction_flow_name":"Deposit","currency":"BBB","direction":"In","balance":"1","business_time":2}]);
+        assert!(cash(&flows,"USD",1,2).is_none());
     }
 
     #[test]
