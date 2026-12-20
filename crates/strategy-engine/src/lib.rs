@@ -11,6 +11,8 @@ use std::{
     sync::OnceLock,
 };
 
+mod author;
+pub use author::compose;
 mod simulation;
 pub use simulation::*;
 
@@ -19,6 +21,7 @@ pub const SCHEMA: &str = include_str!("../../../schemas/strategy.schema.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Problem {
+    Phrase,
     Schema,
     Duplicate,
     Cycle,

@@ -83,7 +83,7 @@ impl Prepared<'_> {
             return Err(Problem::ReviewRequired);
         }
         let start = self.bars.partition_point(|b| b.day < activation);
-        if start < self.start || start >= self.bars.len() {
+        if start < self.start || self.bars.get(start).is_none_or(|b| b.day != activation) {
             return Err(Problem::History);
         }
         self.replay(config, start, self.bars.len(), 1., Some(previous))

@@ -12,6 +12,7 @@ use strategy_engine::{Config, Problem, Strategy, DRAFT};
 #[derive(Deserialize)]
 #[serde(tag = "op", deny_unknown_fields)]
 enum Request {
+    Compose {phrase:String},
     Study {
         draft: String,
         symbol: String,
@@ -107,6 +108,7 @@ impl Notes {
         r: Request,
     ) -> Result<Value, Problem> {
         match r {
+            Request::Compose{phrase}=>Ok(json!({"draft":strategy_engine::compose(&phrase)?})),
             Request::Study {
                 draft,
                 symbol,
@@ -115,7 +117,17 @@ impl Notes {
                 let strategy = Strategy::parse(&draft)?;
                 let prepared = strategy.prepare(&self.series, &symbol, subject(frame, &symbol)?)?;
                 let report = prepared.study(config)?;
-                Ok(json!({"report":report,"version":strategy.version()}))
+                let mut comparisons=Vec::new();
+                for (id,prior) in self.shadows.iter().filter(|(_,a)|a.symbol==symbol).take(24){
+                    let old=Strategy::parse(&prior.draft)?;
+                    let Ok(base)=old.prepare(&self.series,&symbol,prior.kind).and_then(|p|p.backtest(config)) else{continue;};
+                    if base.first!=report.full.first||base.last!=report.full.last{continue;}
+                    let a:Value=serde_json::from_str(&prior.draft).map_err(|_|Problem::Schema)?;
+                    let b:Value=serde_json::from_str(&draft).map_err(|_|Problem::Schema)?;
+                    let changed:Vec<_>=["indicators","rules","risk","requirements","universe"].into_iter().filter(|name|a[*name]!=b[*name]).collect();
+                    comparisons.push(json!({"id":id,"changed":changed,"lift":report.full.total_return-base.total_return,"drawdown":report.full.drawdown-base.drawdown}));
+                }
+                Ok(json!({"report":report,"version":strategy.version(),"comparisons":comparisons}))
             }
             Request::Approve {
                 draft,
