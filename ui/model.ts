@@ -19,7 +19,13 @@ export type Report = {
   income: number;
   residual: number;
 };
+export type Greeks = {delta:number; gamma:number; theta:number; rho:number; vega:number};
+export type Contract = {
+  underlying:string|null; expiry:string|null; spot:number|null; right:string|null; strike:number|null; american:boolean|null;
+  multiplier:number|null; size:number|null; paid:number|null; iv:number|null; percentile:number|null; at:number|null; greeks:Greeks|null;
+};
 export type Overview = {
+  tape?:{contracts:Record<string,Contract>;probe:string|null;expiries:boolean|null;chain:boolean|null}|null;
   snapshot: { at:number; benchmark:number|null; currency: string; net: number; cash: number; buying_power: number | null; positions: Holding[] };
   report: Report | null;
   change: number;

@@ -22,7 +22,7 @@ pub(super) enum Read<'a> {
     Daily(&'a str),
     Since(&'a str, chrono::NaiveDate),
     Expiries(&'a str),
-    Chain(&'a str,chrono::NaiveDate),
+    Chain(&'a str, chrono::NaiveDate),
     Greeks(&'a [String]),
     Options(&'a [String]),
 }
@@ -53,9 +53,18 @@ impl Read<'_> {
                 "quote.candlesticks",
                 json!({"symbol":symbol,"period":"day","adjust":"forward","count":320}),
             ),
-            Self::Expiries(symbol)=>("quote.option_chain_expiry_date_list",json!({"symbol":symbol})),
-            Self::Chain(symbol,expiry_date)=>("quote.option_chain_info_by_date",json!({"symbol":symbol,"expiry_date":expiry_date})),
-            Self::Greeks(symbols)=>("quote.calc_indexes",json!({"symbols":symbols,"indexes":["delta","gamma","theta","vega","rho"]})),
+            Self::Expiries(symbol) => (
+                "quote.option_chain_expiry_date_list",
+                json!({"symbol":symbol}),
+            ),
+            Self::Chain(symbol, expiry_date) => (
+                "quote.option_chain_info_by_date",
+                json!({"symbol":symbol,"expiry_date":expiry_date}),
+            ),
+            Self::Greeks(symbols) => (
+                "quote.calc_indexes",
+                json!({"symbols":symbols,"indexes":["delta","gamma","theta","vega","rho"]}),
+            ),
             Self::Options(symbols) => ("quote.option_quote", json!({"symbols":symbols})),
         };
         json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})

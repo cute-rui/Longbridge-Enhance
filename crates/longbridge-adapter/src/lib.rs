@@ -24,7 +24,7 @@ pub enum FeedError {
 }
 pub type Result<T> = std::result::Result<T, FeedError>;
 
-pub struct Feed(Bridge, Option<(String,bool,bool)>);
+pub struct Feed(Bridge, Option<(String, bool, bool)>);
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Update {
@@ -50,7 +50,7 @@ fn watch_symbols(raw: &Value) -> Vec<String> {
 
 impl Feed {
     pub async fn connect() -> Result<Self> {
-        Bridge::connect().await.map(|bridge|Self(bridge,None))
+        Bridge::connect().await.map(|bridge| Self(bridge, None))
     }
     pub async fn tick(&mut self) -> Result<()> {
         self.0.wire.next_tick().await
@@ -92,7 +92,9 @@ impl Feed {
             let symbol = item["symbol"].as_str().ok_or(FeedError::Contract)?;
             if decode::is_option(symbol) || item["security_type"] == "Option" {
                 options.push(symbol.to_string());
-                if let Some(root)=derivatives::underlying(symbol){symbols.push(root);}
+                if let Some(root) = derivatives::underlying(symbol) {
+                    symbols.push(root);
+                }
             } else {
                 symbols.push(symbol.to_string());
             }
@@ -167,7 +169,7 @@ impl Feed {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         let snapshot = decode::snapshot(at, &balances, &positions, &fresh)?;
-        let contracts=self.derivatives(&options,&positions,&fresh).await;
+        let contracts = self.derivatives(&options, &positions, &fresh).await;
         let flows = if let Some(start) = last {
             let iso = |t| {
                 DateTime::from_timestamp(t, 0)

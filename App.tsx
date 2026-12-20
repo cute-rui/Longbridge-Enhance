@@ -226,7 +226,7 @@ function App() {
           <If when={page() === "策略实验室"}><Strategy data={data()} real={local()} session={session}/></If>
           <If when={page() === "风险中心"}><Risk data={data()}/></If>
           <If when={page() === "期权组合"}>
-            <Options snapshot={snap()} date={dates()[b()]} connected={local()}/>
+            <Options snapshot={snap()} tape={data().tape} date={dates()[b()]} connected={local()}/>
           </If>
           <If when={page() === "资金流水"}>
             <View class="rounded-xl bg-white p-5">
