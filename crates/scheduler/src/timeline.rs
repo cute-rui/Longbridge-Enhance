@@ -7,8 +7,11 @@ pub(super) async fn sync(state: Shared) {
     loop {
         sleep(Duration::from_secs(5)).await;
         let Some(profile) = state.lock().ok().and_then(|s| {
-            (s.status == "connected" && (at_least_an_hour(s.notes.schedule.updated)||
-                (s.notes.audit.is_none()&&s.account.snapshots.len()>1&&Utc::now().timestamp()-s.notes.schedule.updated>=60)))
+            (s.status == "connected"
+                && (at_least_an_hour(s.notes.schedule.updated)
+                    || (s.notes.audit.is_none()
+                        && s.account.snapshots.len() > 1
+                        && Utc::now().timestamp() - s.notes.schedule.updated >= 60)))
                 .then(|| s.profile.clone())
                 .flatten()
         }) else {
@@ -129,7 +132,11 @@ impl Desktop {
         } else {
             frame.at
         };
-        let us = if real{today("US", now)?}else{chrono::DateTime::from_timestamp(now,0)?.date_naive()};
+        let us = if real {
+            today("US", now)?
+        } else {
+            chrono::DateTime::from_timestamp(now, 0)?.date_naive()
+        };
         let hk = today("HK", now)?;
         let local = if real { Local::now().date_naive() } else { us };
         let mut rows: Vec<Event> = notes

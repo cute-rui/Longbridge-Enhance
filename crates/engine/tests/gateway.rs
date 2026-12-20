@@ -67,19 +67,50 @@ fn local_mcp_can_only_replay_the_same_projection() {
 }
 
 #[test]
-fn first_frame_has_no_change_and_notes_only_share_explicit_topics(){
-    use enhance_engine::journal::{Command,Journal,Topic};
-    let h=demo::history();
-    let mut c=Catalog::from_view("frame",&h.snapshots[0],&dashboard::overview(&h,0,0).unwrap());
-    assert_eq!(c.call("portfolio.changes",&json!({})),Err(Denied::Missing));
-    let mut journal=Journal::default();
-    let review="2025-01-31".parse().unwrap();
-    journal.apply(Command::Propose{topic:Topic::Thesis,symbol:"DEMO.US".into(),text:"private synthetic thesis".into(),review},1).unwrap();
-    journal.apply(Command::Confirm{id:1},2).unwrap();
-    c.approved_topics(&journal,review);
-    assert_eq!(c.call("memory.search",&json!({})),Err(Denied::Missing));
-    journal.apply(Command::Share{id:1,enabled:true},3).unwrap();
-    c.approved_topics(&journal,review);
-    assert_eq!(c.call("memory.search",&json!({})).unwrap()["data"],json!([{"topic":"Thesis","due":true}]));
-    assert!(!c.projection().to_string().contains("private synthetic thesis"));
+fn first_frame_has_no_change_and_notes_only_share_explicit_topics() {
+    use enhance_engine::journal::{Command, Journal, Topic};
+    let h = demo::history();
+    let mut c = Catalog::from_view(
+        "frame",
+        &h.snapshots[0],
+        &dashboard::overview(&h, 0, 0).unwrap(),
+    );
+    assert_eq!(
+        c.call("portfolio.changes", &json!({})),
+        Err(Denied::Missing)
+    );
+    let mut journal = Journal::default();
+    let review = "2025-01-31".parse().unwrap();
+    journal
+        .apply(
+            Command::Propose {
+                topic: Topic::Thesis,
+                symbol: "DEMO.US".into(),
+                text: "private synthetic thesis".into(),
+                review,
+            },
+            1,
+        )
+        .unwrap();
+    journal.apply(Command::Confirm { id: 1 }, 2).unwrap();
+    c.approved_topics(&journal, review);
+    assert_eq!(c.call("memory.search", &json!({})), Err(Denied::Missing));
+    journal
+        .apply(
+            Command::Share {
+                id: 1,
+                enabled: true,
+            },
+            3,
+        )
+        .unwrap();
+    c.approved_topics(&journal, review);
+    assert_eq!(
+        c.call("memory.search", &json!({})).unwrap()["data"],
+        json!([{"topic":"Thesis","due":true}])
+    );
+    assert!(!c
+        .projection()
+        .to_string()
+        .contains("private synthetic thesis"));
 }

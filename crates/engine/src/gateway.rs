@@ -99,7 +99,7 @@ impl Catalog {
             json!(snapshot.positions),
             json!({"complete":snapshot.complete_marks}),
         );
-        if !view["change"].is_null() && view["start"]!=view["end"] {
+        if !view["change"].is_null() && view["start"] != view["end"] {
             let sign = view["change"].as_i64().map(|n| n.signum());
             result.insert(
                 "portfolio.changes",
