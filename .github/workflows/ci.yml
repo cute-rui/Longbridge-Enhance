@@ -153,7 +153,7 @@ jobs:
       cancel-in-progress: false
     name: Native Shell · Windows x64
     needs: privacy
-    timeout-minutes: 65
+    timeout-minutes: 120
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,8 +179,61 @@ jobs:
         run: nsh check
       - name: Exercise native screens headlessly
         run: nsh test App.test.tsx
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && !cancelled() && steps.cache.outputs.cache-hit != 'true' && steps.cache.outputs.cache-primary-key
+        with:
+          path: |
+            ext/enhance-native/target
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  package:
+    concurrency:
+      group: windows-package-${{ github.ref }}
+      cancel-in-progress: false
+    name: Package · Windows x64
+    needs: [privacy, sources]
+    timeout-minutes: 120
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Native Shell
+        shell: pwsh
+        run: |
+          $archive = "$env:RUNNER_TEMP\nsh.zip"
+          curl.exe --fail --retry 3 -L 'https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-windows-x86_64.zip' -o $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '85f8fd4be215834b92863a0fe882bab6fd4a35873017730331e6d3f253d0b896') { throw 'Unexpected archive' }
+          Expand-Archive $archive -DestinationPath "$env:RUNNER_TEMP\nsh"
+          (Get-ChildItem "$env:RUNNER_TEMP\nsh" -Filter nsh.exe -Recurse | Select-Object -First 1).DirectoryName >> $env:GITHUB_PATH
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ext/enhance-native/target
+            target
+          key: windows-package-0.10.1-${{ runner.os }}-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: |
+            windows-package-0.10.1-
+            nsh-0.10.1-${{ runner.os }}-
+      - name: Locate Inno Setup
+        shell: pwsh
+        run: |
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$dir\ISCC.exe")) { choco install innosetup --yes --no-progress }
+          $dir >> $env:GITHUB_PATH
       - name: Package Windows desktop
         run: nsh package App.tsx --target windows
+      - name: Verify portable archive and installer
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem .nsh/out/*-setup.exe
+          if (!$installer) { iscc (Get-ChildItem .nsh/out/*.iss | Select-Object -First 1).FullName }
+          if (!(Test-Path '.nsh/out/*-setup.exe')) { throw 'Missing Windows installer' }
+          Expand-Archive (Get-ChildItem .nsh/out/*.zip | Select-Object -First 1).FullName -DestinationPath "$env:RUNNER_TEMP\portable"
+          if (!(Get-ChildItem "$env:RUNNER_TEMP\portable" -Recurse -Filter 'Longbridge Enhance.exe')) { throw 'Missing application' }
+          Get-FileHash .nsh/out/*.zip,.nsh/out/*-setup.exe -Algorithm SHA256 | Format-Table Hash,Path
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Longbridge-Enhance-Windows-x64

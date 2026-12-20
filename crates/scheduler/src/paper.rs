@@ -1,140 +1,251 @@
-use super::{notes::Notes,Desktop};
+use super::{notes::Notes, Desktop};
 use chrono::NaiveDate;
-use enhance_engine::{demo,ledger::{Kind,Snapshot}};
-use serde::{Serialize,Deserialize};
-use serde_json::{json,Value};
+use enhance_engine::{
+    demo,
+    ledger::{Kind, Snapshot},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use strategy_engine::{Config,Problem,Strategy,DRAFT};
+use strategy_engine::{Config, Problem, Strategy, DRAFT};
 
 #[derive(Deserialize)]
-#[serde(tag="op",deny_unknown_fields)]
-enum Request{
-    Study{draft:String,symbol:String,config:Config},
-    Approve{draft:String,symbol:String,config:Config,approved:bool},
+#[serde(tag = "op", deny_unknown_fields)]
+enum Request {
+    Study {
+        draft: String,
+        symbol: String,
+        config: Config,
+    },
+    Approve {
+        draft: String,
+        symbol: String,
+        config: Config,
+        approved: bool,
+    },
     List,
-    Stop{id:String},
+    Stop {
+        id: String,
+    },
 }
 
-#[derive(Serialize,Deserialize,Clone)]
-pub(super) struct Shadow{
-    draft:String,symbol:String,kind:Kind,config:Config,first:NaiveDate,last:NaiveDate,
-    active:bool,
-    rebuilt:Vec<NaiveDate>,
+#[derive(Serialize, Deserialize, Clone)]
+pub(super) struct Shadow {
+    draft: String,
+    symbol: String,
+    kind: Kind,
+    config: Config,
+    first: NaiveDate,
+    last: NaiveDate,
+    active: bool,
+    rebuilt: Vec<NaiveDate>,
 }
 
-pub(super) type Shadows=BTreeMap<String,Shadow>;
+pub(super) type Shadows = BTreeMap<String, Shadow>;
 
-fn subject(frame:&Snapshot,symbol:&str)->Result<Kind,Problem>{
-    frame.positions.iter().find(|p|p.symbol==symbol).map(|p|p.kind).ok_or(Problem::Unsupported)
+fn subject(frame: &Snapshot, symbol: &str) -> Result<Kind, Problem> {
+    frame
+        .positions
+        .iter()
+        .find(|p| p.symbol == symbol)
+        .map(|p| p.kind)
+        .ok_or(Problem::Unsupported)
 }
 
-impl Notes{
-    pub(super) fn advance(&mut self,profile:Option<&str>)->Value{
-        let mut result=Vec::new();
-        let mut updates=self.shadows.clone();
-        for (id,s) in &mut updates{
-            let Ok(strategy)=Strategy::parse(&s.draft) else{continue;};
-            let Ok(prepared)=strategy.prepare(&self.series,&s.symbol,s.kind) else{
-                result.push(json!({"id":id,"symbol":s.symbol,"active":s.active,"unavailable":true}));
+impl Notes {
+    pub(super) fn advance(&mut self, profile: Option<&str>) -> Value {
+        let mut result = Vec::new();
+        let mut updates = self.shadows.clone();
+        for (id, s) in &mut updates {
+            let Ok(strategy) = Strategy::parse(&s.draft) else {
                 continue;
             };
-            if !s.active{result.push(json!({"id":id,"symbol":s.symbol,"active":false}));continue;}
-            if let Ok(mut run)=prepared.paper(s.config,true,s.first,s.last){
-                for fill in &mut run.fills{
-                    if fill.rebuilt&&!s.rebuilt.contains(&fill.fill_day){s.rebuilt.push(fill.fill_day);}
-                    fill.rebuilt=s.rebuilt.contains(&fill.fill_day);
+            let Ok(prepared) = strategy.prepare(&self.series, &s.symbol, s.kind) else {
+                result
+                    .push(json!({"id":id,"symbol":s.symbol,"active":s.active,"unavailable":true}));
+                continue;
+            };
+            if !s.active {
+                result.push(json!({"id":id,"symbol":s.symbol,"active":false}));
+                continue;
+            }
+            if let Ok(mut run) = prepared.paper(s.config, true, s.first, s.last) {
+                for fill in &mut run.fills {
+                    if fill.rebuilt && !s.rebuilt.contains(&fill.fill_day) {
+                        s.rebuilt.push(fill.fill_day);
+                    }
+                    fill.rebuilt = s.rebuilt.contains(&fill.fill_day);
                 }
-                s.last=run.last;
+                s.last = run.last;
                 result.push(json!({"id":id,"symbol":s.symbol,"active":true,"run":run}));
-            }else{result.push(json!({"id":id,"symbol":s.symbol,"active":true,"unavailable":true}));}
+            } else {
+                result.push(json!({"id":id,"symbol":s.symbol,"active":true,"unavailable":true}));
+            }
         }
-        if self.save_shadows(profile,updates).is_err(){return json!({"error":"Storage"});}
+        if self.save_shadows(profile, updates).is_err() {
+            return json!({"error":"Storage"});
+        }
         json!({"accounts":result})
     }
 
-    fn save_shadows(&mut self,profile:Option<&str>,shadows:Shadows)->Result<(),Problem>{
-        if let Some(profile)=profile {
-            self.db.as_ref().ok_or(Problem::History)?.put(profile,"strategies","paper",&shadows).map_err(|_|Problem::History)?;
+    fn save_shadows(&mut self, profile: Option<&str>, shadows: Shadows) -> Result<(), Problem> {
+        if let Some(profile) = profile {
+            self.db
+                .as_ref()
+                .ok_or(Problem::History)?
+                .put(profile, "strategies", "paper", &shadows)
+                .map_err(|_| Problem::History)?;
         }
-        self.shadows=shadows;
+        self.shadows = shadows;
         Ok(())
     }
 
-    fn request(&mut self,profile:Option<&str>,frame:&Snapshot,r:Request)->Result<Value,Problem>{
-        match r{
-            Request::Study{draft,symbol,config}=>{
-                let strategy=Strategy::parse(&draft)?;
-                let prepared=strategy.prepare(&self.series,&symbol,subject(frame,&symbol)?)?;
-                let report=prepared.study(config)?;
+    fn request(
+        &mut self,
+        profile: Option<&str>,
+        frame: &Snapshot,
+        r: Request,
+    ) -> Result<Value, Problem> {
+        match r {
+            Request::Study {
+                draft,
+                symbol,
+                config,
+            } => {
+                let strategy = Strategy::parse(&draft)?;
+                let prepared = strategy.prepare(&self.series, &symbol, subject(frame, &symbol)?)?;
+                let report = prepared.study(config)?;
                 Ok(json!({"report":report,"version":strategy.version()}))
             }
-            Request::Approve{draft,symbol,config,approved}=>{
-                if !approved{return Err(Problem::ReviewRequired);}
-                let strategy=Strategy::parse(&draft)?;
-                let kind=subject(frame,&symbol)?;
-                let prepared=strategy.prepare(&self.series,&symbol,kind)?;
-                let last=prepared.backtest(config)?.last;
-                let (name,version)=strategy.version();
-                let id=format!("{name} · {version} · {symbol}");
-                if self.shadows.contains_key(&id){return Err(Problem::Duplicate);}
-                let mut rows=self.shadows.clone();
-                rows.insert(id,Shadow{draft,config,kind,symbol,first:last,last,active:true,rebuilt:Vec::new()});
-                self.save_shadows(profile,rows)?;
+            Request::Approve {
+                draft,
+                symbol,
+                config,
+                approved,
+            } => {
+                if !approved {
+                    return Err(Problem::ReviewRequired);
+                }
+                let strategy = Strategy::parse(&draft)?;
+                let kind = subject(frame, &symbol)?;
+                let prepared = strategy.prepare(&self.series, &symbol, kind)?;
+                let last = prepared.backtest(config)?.last;
+                let (name, version) = strategy.version();
+                let id = format!("{name} · {version} · {symbol}");
+                if self.shadows.contains_key(&id) {
+                    return Err(Problem::Duplicate);
+                }
+                let mut rows = self.shadows.clone();
+                rows.insert(
+                    id,
+                    Shadow {
+                        draft,
+                        config,
+                        kind,
+                        symbol,
+                        first: last,
+                        last,
+                        active: true,
+                        rebuilt: Vec::new(),
+                    },
+                );
+                self.save_shadows(profile, rows)?;
                 Ok(self.advance(profile))
             }
-            Request::Stop{id}=>{
-                let mut rows=self.shadows.clone();
-                rows.get_mut(&id).ok_or(Problem::UnknownInput)?.active=false;
-                self.save_shadows(profile,rows)?;
+            Request::Stop { id } => {
+                let mut rows = self.shadows.clone();
+                rows.get_mut(&id).ok_or(Problem::UnknownInput)?.active = false;
+                self.save_shadows(profile, rows)?;
                 Ok(self.advance(profile))
             }
-            Request::List=>Ok(self.advance(profile))
+            Request::List => Ok(self.advance(profile)),
         }
     }
 }
 
 impl Desktop {
-    pub fn strategy(&self,real:bool,raw:&str)->Value{
-        if raw.is_empty(){return json!({"draft":DRAFT});}
-        if raw.len()>96*1024{return json!({"error":"Schema"});}
-        let Ok(request)=serde_json::from_str(raw) else{return json!({"error":"Schema"});};
-        let Ok(mut state)=self.state.lock() else{return json!({"error":"Storage"});};
-        let s=&mut *state;
-        let result=if real{
-            match (s.profile.as_deref(),s.account.snapshots.last()){
-                (Some(profile),Some(frame))=>s.notes.request(Some(profile),frame,request),
-                _=>Err(Problem::History)
-            }
-        }else{
-            if s.sandbox.series.is_empty(){s.sandbox.series=demo::series();}
-            s.sandbox.request(None,demo::history().snapshots.last().unwrap(),request)
+    pub fn strategy(&self, real: bool, raw: &str) -> Value {
+        if raw.is_empty() {
+            return json!({"draft":DRAFT});
+        }
+        if raw.len() > 96 * 1024 {
+            return json!({"error":"Schema"});
+        }
+        let Ok(request) = serde_json::from_str(raw) else {
+            return json!({"error":"Schema"});
         };
-        result.unwrap_or_else(|problem|json!({"error":problem}))
+        let Ok(mut state) = self.state.lock() else {
+            return json!({"error":"Storage"});
+        };
+        let s = &mut *state;
+        let result = if real {
+            match (s.profile.as_deref(), s.account.snapshots.last()) {
+                (Some(profile), Some(frame)) => s.notes.request(Some(profile), frame, request),
+                _ => Err(Problem::History),
+            }
+        } else {
+            if s.sandbox.series.is_empty() {
+                s.sandbox.series = demo::series();
+            }
+            s.sandbox
+                .request(None, demo::history().snapshots.last().unwrap(), request)
+        };
+        result.unwrap_or_else(|problem| json!({"error":problem}))
     }
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn approval_freezes_the_version_and_replays_only_new_sessions(){
-        let mut notes=Notes{series:demo::series(),..Default::default()};
-        let history=demo::history();
-        let frame=history.snapshots.last().unwrap();
-        let order=|approved|Request::Approve{draft:DRAFT.into(),symbol:"DEMO.US".into(),
-            config:Config{capital:10000.,initial_weight:1.,commission_bps:2.,slippage_bps:1.},approved};
-        assert_eq!(notes.request(None,frame,order(false)),Err(Problem::ReviewRequired));
+    fn approval_freezes_the_version_and_replays_only_new_sessions() {
+        let mut notes = Notes {
+            series: demo::series(),
+            ..Default::default()
+        };
+        let history = demo::history();
+        let frame = history.snapshots.last().unwrap();
+        let order = |approved| Request::Approve {
+            draft: DRAFT.into(),
+            symbol: "DEMO.US".into(),
+            config: Config {
+                capital: 10000.,
+                initial_weight: 1.,
+                commission_bps: 2.,
+                slippage_bps: 1.,
+            },
+            approved,
+        };
+        assert_eq!(
+            notes.request(None, frame, order(false)),
+            Err(Problem::ReviewRequired)
+        );
         assert!(notes.shadows.is_empty());
-        let state=notes.request(None,frame,order(true)).unwrap();
-        assert_eq!(state["accounts"][0]["run"]["equity"].as_array().unwrap().len(),1);
-        assert_eq!(notes.request(None,frame,order(true)),Err(Problem::Duplicate));
-        for data in notes.series.values_mut(){
-            let mut bar=*data.last().unwrap();
-            bar.day=bar.day.succ_opt().unwrap();
+        let state = notes.request(None, frame, order(true)).unwrap();
+        assert_eq!(
+            state["accounts"][0]["run"]["equity"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            notes.request(None, frame, order(true)),
+            Err(Problem::Duplicate)
+        );
+        for data in notes.series.values_mut() {
+            let mut bar = *data.last().unwrap();
+            bar.day = bar.day.succ_opt().unwrap();
             data.push(bar);
         }
-        let update=notes.advance(None);
-        assert_eq!(update["accounts"][0]["run"]["equity"].as_array().unwrap().len(),2);
-        assert_eq!(notes.advance(None),update);
+        let update = notes.advance(None);
+        assert_eq!(
+            update["accounts"][0]["run"]["equity"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(notes.advance(None), update);
     }
 }

@@ -1,0 +1,133 @@
+import { signal, Text, View } from "nsh";
+import { Input } from "nsh/base";
+import { PerformanceChart, type Workspace } from "enhance-native";
+import { Action, Field, Row } from "./controls";
+import type { Overview } from "./model";
+
+type Run = {
+  first:string;last:string;total_return:number;hold_return:number;benchmark_return:number|null;
+  drawdown:number;cash:number;units:number;pending:string|null;
+  equity:number[];hold:number[];index:number[]|null;
+  fills:{signal_day:string;fill_day:string;units:number;fee:number;price:number;rebuilt:boolean}[];
+};
+type Study={full:Run;train:Run|null;test:Run|null;rolling:Run[];higher_cost:Run;higher_slippage:Run;smaller_target:Run};
+type Account={id:string;symbol:string;active:boolean;unavailable?:boolean;run?:Run};
+type Reply={error?:string; accounts?:Account[];report?:Study; version?:string[];draft?:string};
+const errors:Record<string,string>={
+  Schema:"草案格式或字段不符合约定，只允许停用的模拟策略。",
+  Future:"无法保证跨市场信息在收盘时已可用。", History:"完整日线不足或日期无法对齐。",
+  UnknownInput:"引用了未知的指标或账户。", Duplicate:"标识重复。请为新策略使用新版本。",
+  Cycle:"指标依赖成环。",Unsupported:"只支持持仓中的股票和普通 ETF。",
+  InvalidCapital:"请核对本金、仓位和费用参数。", Storage:"本地存储不可用。",
+  ReviewRequired:"需由本人审核后开启模拟。"
+};
+const pct=(n?:number|null)=>n==null?"暂无":(n*100).toFixed(2)+"%";
+
+function Summary(props:{run:Run}){
+  return <View class="gap-1">
+    <Text class="text-sm text-[#637885]">{props.run.first+" 至 "+props.run.last}</Text>
+    <If when={props.run.equity.length>1}>
+      <PerformanceChart series={JSON.stringify([props.run.equity,props.run.hold])}/>
+    </If>
+    <Row label="策略收益 / 持有收益" value={pct(props.run.total_return)+" / "+pct(props.run.hold_return)}/>
+    <Row label="NDX 收益" value={pct(props.run.benchmark_return)}/>
+    <Row label="策略最大回撤" value={pct(props.run.drawdown)}/>
+    <Row label="未执行信号" value={props.run.pending ?? "无"}/>
+    <Row label="成交笔数" value={String(props.run.fills.length)}/>
+    {props.run.fills.slice(-5).reverse().map(f=><View class="bg-[#f3f6f7] p-3 rounded-lg">
+      <Text class="text-xs text-[#637885]">{f.signal_day+" 收盘 → "+f.fill_day+" 开盘"+(f.rebuilt?" · 离线补算":"")}</Text>
+      <Text class="text-sm text-[#102f3c]">{f.units.toFixed(4)+" × "+f.price.toFixed(2)+"　费用 "+f.fee.toFixed(2)}</Text>
+    </View>)}
+  </View>;
+}
+
+export function Strategy(props:{data:Overview; real:boolean; session:Workspace}){
+  const send=(req?:object):Reply=>JSON.parse(props.session.strategy(props.real,req ? JSON.stringify(req):""));
+  const template=send().draft ?? "";
+  const draft=signal(template);
+  const eligible=()=>props.data.snapshot.positions.filter(p=>p.kind!=="Option");
+  const symbol=signal(eligible()[0]?.symbol??"");
+  const initial=signal("10000");
+  const fraction=signal("100");
+  const commission=signal("2");
+  const slippage=signal("5");
+  const study=signal<Study|null>(null);
+  const error=signal("");
+  const paper=signal(false);
+  const accounts=signal<Account[]>([]);
+  const review=signal(false);
+  const clear=()=>{study.set(null);error.set("");review.set(false);};
+  const change=(setter:(v:string)=>void,v:string)=>{setter(v);clear();};
+  const run=(op:string,id?:string)=>{
+    const config={capital:Number(initial()),initial_weight:Number(fraction())/100,
+      commission_bps:Number(commission()),slippage_bps:Number(slippage())};
+    let request:object={op};
+    if(op==="Study"||op==="Approve"){
+      if([initial(),fraction(),commission(),slippage()].some(v=>!v.trim()||!Number.isFinite(Number(v)))){
+        error.set(errors.InvalidCapital);return;
+      }
+      request={op,draft:draft(),symbol:symbol(),config,...(op==="Approve"?{approved:true}:{})};
+    }
+    if(op==="Stop")request={op,id};
+    const response=send(request);
+    error.set(response.error ? errors[response.error]??"无法完成模拟。" : "");
+    if(response.report)study.set(response.report);
+    if(response.accounts){
+      accounts.set(response.accounts);
+      paper.set(true);
+      review.set(false);
+    }
+  };
+  return <View class="gap-4">
+    <View class="flex-row gap-2">
+      <Action label="策略回测" active={!paper()} run={()=>{paper.set(false);error.set("");}}/>
+      <Action label="模拟账户" active={paper()} run={()=>run("List")}/>
+    </View>
+    <Text class="text-sm text-[#637885]">股票与普通 ETF · 单标的模拟，允许碎股。信号在收盘产生，最早下一交易日开盘模拟成交。</Text>
+    <If when={!!error()}><Text class="text-sm text-[#b04035]">{error()}</Text></If>
+    <If when={paper()} else={<View class="gap-3">
+      <View class="bg-white rounded-xl p-5 gap-3">
+        <View class="flex-row gap-1 flex-wrap">
+          {eligible().map(p=><Action label={p.symbol} active={symbol()===p.symbol} run={()=>change(symbol.set,p.symbol)}/>)}
+        </View>
+        <View class="flex-row gap-2">
+          <Field label="模拟本金" value={initial()} edit={v=>change(initial.set,v)}/>
+          <Field label="起始仓位 %" value={fraction()} edit={v=>change(fraction.set,v)}/>
+          <Field label="佣金 bp" value={commission()} edit={v=>change(commission.set,v)}/>
+          <Field label="滑点 bp" value={slippage()} edit={v=>change(slippage.set,v)}/>
+        </View>
+        <Text class="text-sm text-[#102f3c]">策略 JSON · 可粘贴修改</Text>
+        <Input accessibilityLabel="策略 JSON" multiline value={draft()} onChange={({value})=>change(draft.set,value)}
+          class="h-48 rounded-lg bg-[#f3f6f7] p-3 text-xs text-[#17374a]"/>
+        <View class="flex-row gap-2">
+          <Action label="校验并回测" active run={()=>run("Study")}/>
+          <Action label="恢复示例" run={()=>change(draft.set,template)}/>
+        </View>
+      </View>
+      <If when={study()}>{result=><View class="rounded-xl bg-white p-5 gap-2">
+        <Text class="font-semibold text-[#102f3c]">净值对比 · 策略与持有</Text>
+        <Summary run={result().full}/>
+        <Text class="mt-3 font-semibold text-[#102f3c]">稳定性检查</Text>
+        <Row label="前 70% / 后 30%" value={pct(result().train?.total_return)+" / "+pct(result().test?.total_return)}/>
+        <Row label="20 日滚动验证窗口数" value={String(result().rolling.length)}/>
+        <Row label="提高佣金后" value={pct(result().higher_cost.total_return)}/>
+        <Row label="提高滑点后" value={pct(result().higher_slippage.total_return)}/>
+        <Row label="目标权重缩小一成" value={pct(result().smaller_target.total_return)}/>
+        <If when={review()} else={<Action label="审核模拟设置" run={()=>review.set(true)}/>}>
+          <Text>即将以最近完整日线为起点创建独立模拟账户。仅在应用运行时更新，历史回测成交不计入账户。</Text>
+          <View class="flex-row gap-2">
+            <Action label="确认并开启模拟" active run={()=>run("Approve")}/>
+            <Action label="取消" run={()=>review.set(false)}/>
+          </View>
+        </If>
+      </View>}</If>
+    </View>}>
+      <If when={!accounts().length}><Text class="text-sm text-[#637885]">暂无模拟账户，请先审核回测结果。</Text></If>
+      {accounts().map(a=><View class="rounded-xl bg-white p-5 gap-2">
+        <Row label={a.id} value={!a.active?"已停用":a.unavailable?"数据不足":"模拟中"}/>
+        <If when={a.run}>{run=><Summary run={run()}/>}</If>
+        <If when={a.active}><Action label="停止模拟" run={()=>run("Stop",a.id)}/></If>
+      </View>)}
+    </If>
+  </View>;
+}

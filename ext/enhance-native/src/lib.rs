@@ -77,8 +77,8 @@ impl Workspace {
     }
 
     /// Study a draft or explicitly operate a simulation. No real order interface exists.
-    pub fn strategy(&self,real:bool,request:String)->String{
-        self.inner.strategy(real,&request).to_string()
+    pub fn strategy(&self, real: bool, request: String) -> String {
+        self.inner.strategy(real, &request).to_string()
     }
 
     /// Apply an explicit local journal edit or read the current version.

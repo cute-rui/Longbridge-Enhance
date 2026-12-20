@@ -61,3 +61,15 @@ test("routes a local quote request to native price and technical charts", async 
   expect(app.texts()).toContain("RSI 14");
   expect(app.texts()).toContain("合成日线");
 });
+
+test("runs a paper-only backtest and requires a separate confirmation", async () => {
+  const app = await open("./App.tsx", {width: 1280, height: 1600});
+  await app.press("策略实验室");
+  await app.press("校验并回测");
+  expect(app.texts()).toContain("稳定性检查");
+  await app.press("审核模拟设置");
+  await app.press("确认并开启模拟");
+  expect(app.texts()).toContain("模拟中");
+  await app.press("停止模拟");
+  expect(app.texts()).toContain("已停用");
+});

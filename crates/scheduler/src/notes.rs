@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 pub(super) struct Notes {
     pub(super) journal: Journal,
     pub(super) series: Series,
-    pub(super) shadows:super::paper::Shadows,
+    pub(super) shadows: super::paper::Shadows,
     pub(super) db: Option<Vault>,
 }
 
@@ -21,7 +21,7 @@ impl Notes {
         Ok(Self {
             journal: db.get(profile, "journal", "v1")?.unwrap_or_default(),
             series: db.get(profile, "market", "daily")?.unwrap_or_default(),
-            shadows:db.get(profile,"strategies","paper")?.unwrap_or_default(),
+            shadows: db.get(profile, "strategies", "paper")?.unwrap_or_default(),
             db: Some(db.second_connection()?),
         })
     }

@@ -7,6 +7,7 @@ import { amount, overview, performance, connection, instant, flowLabel, type Hea
 import { Action, Row } from "./ui/controls";
 import { DecisionPage, MemoryPage } from "./ui/journal";
 import { Market } from "./ui/market";
+import { Strategy } from "./ui/strategy";
 import { Risk } from "./ui/risk";
 import { Options } from "./ui/options";
 
@@ -100,7 +101,7 @@ function App() {
     <View class="flex-1 flex-row">
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
-        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","投资记忆","决策复盘","连接与备份"].map(label =>
+        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","策略实验室","投资记忆","决策复盘","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
         <View class="flex-1" />
         <If when={health().count > 0}>
@@ -115,7 +116,7 @@ function App() {
             <Text class="text-2xl font-semibold text-[#102f3c]">{page()}</Text>
             <Text class="text-xs text-[#566d7b]">{dates()[a()] + "   —   " + dates()[b()]}</Text>
           </View>
-          <If when={page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合"}>
+          <If when={page() !== "连接与备份" && page() !== "市场与自选" && page() !== "期权组合" && page() !== "策略实验室"}>
           <View class="flex-row items-center gap-1">
             <Action label="上次查看" run={() => preset(-1)} active={!custom() && a() === data().visit}/>
             <If when={data().close != null}><Action label="上日收盘" run={() => preset(-2)} active={!custom() && a() === data().close}/></If>
@@ -203,6 +204,7 @@ function App() {
           </If>
           <If when={page() === "投资记忆"}><MemoryPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
           <If when={page() === "决策复盘"}><DecisionPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
+          <If when={page() === "策略实验室"}><Strategy data={data()} real={local()} session={session}/></If>
           <If when={page() === "风险中心"}><Risk data={data()}/></If>
           <If when={page() === "期权组合"}>
             <Options snapshot={snap()} date={dates()[b()]} connected={local()}/>
