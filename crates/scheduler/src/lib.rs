@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
+mod notes;
 use chrono::Utc;
 use codex_adapter::CodexManager;
 use enhance_engine::{dashboard, ledger::History};
@@ -19,6 +20,8 @@ use tokio::{
 #[derive(Default)]
 struct State {
     account: History,
+    notes:notes::Notes,
+    sandbox:notes::Notes,
     profile: Option<String>,
     status: &'static str,
     codex: Option<codex_adapter::Status>,
@@ -37,10 +40,13 @@ impl State {
         }
         let mut history = db.history(profile)?;
         history.last_visit = history.snapshots.last().map(|s| s.at);
-        self.marks = db.get(profile, "quotes", "marks")?.unwrap_or_default();
+        let notes=notes::Notes::load(db,profile)?;
+        let marks=db.get(profile,"quotes","marks")?.unwrap_or_default();
         self.watchlist = db.get(profile, "quotes", "watchlist")?.unwrap_or_default();
         self.streaming = false;
         self.option_quotes = false;
+        self.notes=notes;
+        self.marks=marks;
         self.account = history;
         self.profile = Some(profile.into());
         self.revision = self.revision.wrapping_add(1);
@@ -258,6 +264,8 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
     tokio::join!(assistant, broker);
 }
 
+fn at_least_an_hour(stamp:i64)->bool{Utc::now().timestamp()-stamp>=3600}
+
 async fn online(
     db: &mut Vault,
     root: &Path,
@@ -279,6 +287,10 @@ async fn online(
     let mut paint = interval(Duration::from_millis(750));
     paint.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut dirty = false;
+    let mut daily=interval(Duration::from_secs(2));
+    daily.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut requests=std::collections::VecDeque::<String>::new();
+    let mut last_sync=None;
     loop {
         tokio::select! {
             _=timer.tick()=>{
@@ -287,7 +299,33 @@ async fn online(
                 let update=feed.refresh(last).await?;
                 if longbridge_adapter::identity().await?.as_deref()!=Some(&profile){return Err(FeedError::Offline);}
                 state.lock().map_err(|_|FeedError::Offline)?.commit(db,&profile,update).map_err(|_|FeedError::Contract)?;
+                if last_sync.is_none_or(|stamp|at_least_an_hour(stamp)){
+                    let s=state.lock().map_err(|_|FeedError::Offline)?;
+                    requests.extend(longbridge_adapter::BENCHMARKS.map(String::from));
+                    if let Some(snap)=s.account.snapshots.last(){
+                        requests.extend(snap.positions.iter().filter(|p|p.kind!=enhance_engine::ledger::Kind::Option).map(|p|p.symbol.clone()));
+                    }
+                    requests.extend(s.notes.journal.decisions.values().map(|d|d.symbol.clone()));
+                    requests.extend(s.watchlist.iter().take(64).cloned());
+                    let mut seen=std::collections::BTreeSet::new();
+                    requests.retain(|v|seen.insert(v.clone()));
+                    last_sync=Some(Utc::now().timestamp());
+                }
                 *delay=2;
+            }
+            _=daily.tick(),if !requests.is_empty()=>{
+                let Some(name)=requests.pop_front() else{continue;};
+                let last=state.lock().map_err(|_|FeedError::Offline)?.notes.series.get(&name).and_then(|bars|bars.last()).map(|v|v.day);
+                if let Ok(mut rows)=feed.daily(&name,last).await{
+                    let corrected=state.lock().map_err(|_|FeedError::Offline)?.notes.series.get(&name).and_then(|bars|bars.last()).zip(rows.first()).is_some_and(|(a,b)|a.day==b.day&&a.close!=b.close);
+                    if corrected{rows=feed.daily(&name,None).await?;}
+                    let mut s=state.lock().map_err(|_|FeedError::Offline)?;
+                    let old=if corrected{&[][..]}else{s.notes.series.get(&name).map(Vec::as_slice).unwrap_or_default()};
+                    if let Some(merged)=enhance_engine::market::merge(old,&rows){
+                        s.notes.series.insert(name,merged);
+                        db.put(&profile,"market","daily",&s.notes.series).map_err(|_|FeedError::Contract)?;
+                    }
+                }
             }
             tick=feed.tick()=>{tick?;dirty=true;}
             _=paint.tick(),if dirty=>{

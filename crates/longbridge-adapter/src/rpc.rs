@@ -19,6 +19,7 @@ pub(super) enum Read<'a> {
     Unsubscribe(&'a [String]),
     Watchlist,
     Daily(&'a str),
+    Since(&'a str,chrono::NaiveDate),
     Options(&'a [String]),
 }
 
@@ -36,6 +37,7 @@ impl Read<'_> {
             ),
             Self::Unsubscribe(symbols) => ("quote.unsubscribe", json!({"symbols":symbols})),
             Self::Watchlist => ("quote.watchlist", json!({})),
+            Self::Since(symbol,start)=>("quote.history_candlesticks_by_date",json!({"symbol":symbol,"period":"day","adjust":"forward","start":start})),
             Self::Daily(symbol) => (
                 "quote.candlesticks",
                 json!({"symbol":symbol,"period":"day","adjust":"forward","count":320}),

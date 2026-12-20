@@ -19,7 +19,7 @@ export type Report = {
   residual: number;
 };
 export type Overview = {
-  snapshot: { currency: string; net: number; cash: number; buying_power: number | null; positions: Holding[] };
+  snapshot: { at:number; benchmark:number|null; currency: string; net: number; cash: number; buying_power: number | null; positions: Holding[] };
   report: Report | null;
   change: number;
   concentration: {gross:number; marked:number; total:number; hhi:number|null; weights: [string,number][]};

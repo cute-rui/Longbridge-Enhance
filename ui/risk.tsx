@@ -26,7 +26,7 @@ export function Risk(props:{data:Overview}) {
       {mix().weights.map(([name,weight])=><View>
         <Row label={name} value={pct(weight)}/>
         <View class="bg-[#e6eef0] rounded-full h-1.5">
-          <View class="bg-[#008779] rounded-full h-1.5" style={{width:(weight*100)+"%"}}/>
+          <View class="bg-[#008779] rounded-full h-1.5" style={{width:`${weight*100}%` as const}}/>
         </View>
       </View>)}
     </View>

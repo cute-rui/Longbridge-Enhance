@@ -36,3 +36,20 @@ test("requires real terms before adding another option", async () => {
   await app.press("计算到期损益");
   expect(app.texts()).toContain("请补齐有效合约条款、价格和日期。");
 });
+
+test("retains confirmed notes across navigation then deletes them", async () => {
+  const app = await open("./App.tsx", {width: 1280, height: 1000});
+  await app.press("投资记忆");
+  await app.type("label:记忆内容","Review synthetic demand");
+  await app.press("保存为待确认");
+  expect(app.texts()).toContain("待确认");
+  await app.press("确认记忆");
+  await app.press("风险中心");
+  expect(app.texts()).toContain("压力测试");
+  await app.press("投资记忆");
+  expect(app.texts()).toContain("已确认");
+  await app.press("标为过期");
+  expect(app.texts()).toContain("已过期");
+  await app.press("删除记忆");
+  expect(app.texts().includes("已过期")).toBe(false);
+});

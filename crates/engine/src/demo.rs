@@ -75,3 +75,34 @@ pub fn history() -> History {
     history.book = Some(book);
     history
 }
+
+/// Deterministic synthetic market history, ending at the last demonstration snapshot.
+pub fn series()->crate::market::Series{
+    use crate::market::{Bar,Series};
+    use chrono::{DateTime,Datelike,Days};
+    let mut series=Series::new();
+    let history=history();
+    let end=DateTime::from_timestamp(history.snapshots.last().unwrap().at,0).unwrap().date_naive();
+    for (name,base) in [("DEMO.US",42.),("INDEX.US",55.),(".NDX.US",100.),(".SPX.US",105.),(".VIX.US",22.)]{
+        let mut prior=base;
+        let mut bars=Vec::new();
+        for i in 0..700{
+            let day=end-Days::new(699-i);
+            if day.weekday().number_from_monday()>5{continue;}
+            let n=i as f64;
+            let mut close=if name==".VIX.US"{base+7.*(n/13.).sin()}else{
+                base*(0.82+n/3500.+0.055*(n/16.+base).sin()+0.014*(n/3.).cos())
+            };
+            if let Some(frame)=history.snapshots.iter().find(|s|DateTime::from_timestamp(s.at,0).unwrap().date_naive()==day) {
+                if name==".NDX.US" {close=frame.benchmark.unwrap();}
+                if let Some(p)=frame.positions.iter().find(|p|p.symbol==name){
+                    close=p.value.unwrap() as f64/100./p.units.parse::<f64>().unwrap();
+                }
+            }
+            bars.push(Bar{day,open:prior,high:close.max(prior)*1.012,low:close.min(prior)*0.987,close,volume:if name.starts_with('.') {None}else{Some(1000.+(i%20) as f64*10.)}});
+            prior=close;
+        }
+        series.insert(name.into(),bars);
+    }
+    series
+}

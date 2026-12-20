@@ -4,6 +4,7 @@ import { PerformanceChart, Workspace } from "enhance-native";
 import { amount, overview, performance, connection, instant, flowLabel, type Health, type Overview } from "./ui/model";
 
 import { Action, Row } from "./ui/controls";
+import { DecisionPage, MemoryPage } from "./ui/journal";
 import { Risk } from "./ui/risk";
 import { Options } from "./ui/options";
 
@@ -54,6 +55,11 @@ function App() {
     custom.set(false);
     data.set(read(from) ?? data());
   };
+  const openFrame = (index:number) => {
+    if (index == null) return;
+    const previous = read(Math.max(0,index-20),index);
+    if (previous) {data.set(previous);custom.set(true);page.set("今日简报");}
+  };
   const snap = () => data().snapshot;
   const report = () => data().report;
   const curve = () => data().curves;
@@ -70,7 +76,7 @@ function App() {
     <View class="flex-1 flex-row">
       <View class="w-44 bg-white gap-2 px-3 py-6">
         <Text class="text-xs text-[#748990] px-3 mb-2">工作区</Text>
-        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","连接与备份"].map(label =>
+        {["今日简报","我的持仓","资金流水","期权组合","风险中心","市场与自选","投资记忆","决策复盘","连接与备份"].map(label =>
           <Action label={label} active={page() === label} run={() => page.set(label)} />)}
         <View class="flex-1" />
         <If when={health().count > 0}>
@@ -178,6 +184,8 @@ function App() {
               <Row label="浮动盈亏" value={amount(p.basis == null || p.value == null ? null : p.value - p.basis,true)}/>
             </View>)}
           </If>
+          <If when={page() === "投资记忆"}><MemoryPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
+          <If when={page() === "决策复盘"}><DecisionPage data={data()} session={session} real={local()} openFrame={openFrame}/></If>
           <If when={page() === "风险中心"}><Risk data={data()}/></If>
           <If when={page() === "期权组合"}>
             <Options snapshot={snap()} date={dates()[b()]} connected={local()}/>

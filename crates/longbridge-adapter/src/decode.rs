@@ -198,6 +198,22 @@ pub fn cash(rows: &Value, currency: &str, start: i64, end: i64) -> Option<Vec<Fl
     Some(flows)
 }
 
+pub fn candles(raw:&Value,zone:chrono_tz::Tz,now:chrono::DateTime<chrono::Utc>)->Result<Vec<enhance_engine::market::Bar>>{
+    let today=now.with_timezone(&zone).date_naive();
+    let mut out=Vec::new();
+    for p in raw.as_array().ok_or(Contract)?{
+        let day=DateTime::from_timestamp(timestamp(&p["timestamp"]).ok_or(Contract)?,0)
+            .ok_or(Contract)?.with_timezone(&zone).date_naive();
+        if day>today||(day==today&&p["confirmed"]!=true){continue;}
+        let number=|k:&str|dec(&p[k]).and_then(|v|v.to_f64()).ok_or(Contract);
+        let bar=enhance_engine::market::Bar{day,open:number("open")?,high:number("high")?,low:number("low")?,close:number("close")?,volume:number("volume").ok()};
+        if !bar.valid(){return Err(Contract);}
+        out.push(bar);
+    }
+    out.sort_by_key(|v|v.day);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,3 +255,4 @@ mod tests {
         assert!(!symbol_ok("A.US\nquote.quote"));
     }
 }
+

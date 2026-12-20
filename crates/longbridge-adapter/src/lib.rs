@@ -57,11 +57,16 @@ impl Feed {
             "symbol":q["symbol"],"price":q["last_done"],"previous":q["prev_close"],"asOf":decode::timestamp(&q["timestamp"])
         })).collect()
     }
-    pub async fn daily(&mut self, symbol: &str) -> Result<Value> {
+    pub async fn daily(&mut self, symbol: &str,last:Option<chrono::NaiveDate>) -> Result<Vec<enhance_engine::market::Bar>> {
         if !decode::symbol_ok(symbol) {
             return Err(FeedError::Contract);
         }
-        self.0.wire.call(Read::Daily(symbol)).await
+        let zone=if symbol.ends_with(".US"){chrono_tz::America::New_York}
+            else if symbol.ends_with(".HK"){chrono_tz::Asia::Hong_Kong}
+            else{return Err(FeedError::Unavailable);};
+        let request=last.map_or(Read::Daily(symbol),|date|Read::Since(symbol,date));
+        let raw=self.0.wire.call(request).await?;
+        decode::candles(&raw,zone,Utc::now())
     }
 
     pub async fn refresh(&mut self, last: Option<i64>) -> Result<Update> {
