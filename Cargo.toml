@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/privacy-engine"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+publish = false
