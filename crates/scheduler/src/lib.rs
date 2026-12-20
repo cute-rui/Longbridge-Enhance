@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
 mod assistant;
+mod exposure;
 mod notes;
 mod paper;
 mod timeline;
