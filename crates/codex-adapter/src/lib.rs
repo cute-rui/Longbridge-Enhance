@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 //! Local Codex App Server client. Account queries never start a turn.
+mod turn;
+pub use turn::{Mode,AnalysisRequest};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -16,6 +18,9 @@ pub enum Error {
     Incompatible,
     Rejected,
     Timeout,
+    UnsafeConfig,
+    Interrupted,
+    NoQuota,
 }
 type Result<T> = std::result::Result<T, Error>;
 
@@ -74,9 +79,13 @@ impl CodexManager {
         let mut spawn = Command::new("codex");
         #[cfg(windows)]
         spawn.creation_flags(0x08000000);
+        spawn.current_dir(dir);
+        for option in turn::overrides(){spawn.arg("-c").arg(option);}
+        spawn.args(["app-server", "--listen", "stdio://"]);
+        Self::open(spawn).await
+    }
+    async fn open(mut spawn:Command)->Result<Self>{
         let mut child = spawn
-            .current_dir(dir)
-            .args(["app-server", "--listen", "stdio://"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

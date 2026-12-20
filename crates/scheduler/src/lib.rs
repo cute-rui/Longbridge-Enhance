@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
+mod assistant;
 mod notes;
 mod paper;
 use chrono::Utc;
@@ -21,6 +22,7 @@ use tokio::{
 #[derive(Default)]
 struct State {
     account: History,
+    assistant:assistant::Assistant,
     notes: notes::Notes,
     sandbox: notes::Notes,
     profile: Option<String>,
@@ -46,6 +48,8 @@ impl State {
         self.watchlist = db.get(profile, "quotes", "watchlist")?.unwrap_or_default();
         self.streaming = false;
         self.option_quotes = false;
+        self.assistant.cancel();
+        self.assistant=assistant::Assistant::load(db,profile)?;
         self.notes = notes;
         self.marks = marks;
         self.account = history;
@@ -155,7 +159,7 @@ impl Desktop {
         let Ok(s) = self.state.lock() else {
             return json!({"state":"offline","count":0});
         };
-        json!({"state":s.status,"count":s.account.snapshots.len(),"codex":s.codex,
+        json!({"analysis":s.assistant.status(),"state":s.status,"count":s.account.snapshots.len(),"codex":s.codex,
             "streaming":s.streaming,"options":s.option_quotes,"asOf":s.account.snapshots.last().map(|v|v.at),
             "marks":s.marks,"watchlist":s.watchlist,"revision":s.revision,"backup":s.backed_up})
     }
@@ -206,20 +210,6 @@ fn status(shared: &Shared, msg: &'static str) {
     }
 }
 
-async fn probe_codex(root: &Path, state: Shared) {
-    let dir = root.join("analysis");
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-    let result = match CodexManager::connect(&dir).await {
-        Ok(mut manager) => manager.status().await.ok(),
-        Err(_) => None,
-    };
-    if let Ok(mut s) = state.lock() {
-        s.codex = Some(result.unwrap_or_default());
-    }
-}
-
 fn save_copy(db: &Vault, root: &Path, shared: &Shared) {
     let copy = root.join(format!("backup-{}.db", Utc::now().timestamp_millis()));
     let result = db.backup(&copy).is_ok();
@@ -236,7 +226,7 @@ async fn run(mut db: Vault, root: PathBuf, shared: Shared, mut commands: mpsc::R
             }
         }
     }
-    let assistant = probe_codex(&root, shared.clone());
+    let assistant = assistant::run(&root,shared.clone());
     let broker = async {
         let mut delay = 2;
         loop {

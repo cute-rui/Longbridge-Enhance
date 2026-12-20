@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tokio = { version = "1", features = ["io-util", "process", "rt", "macros", "time"] }
+enhance-engine = { path = "../engine" }
+tokio = { version = "1", features = ["io-util", "process", "rt", "macros", "time", "sync"] }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }

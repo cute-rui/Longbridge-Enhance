@@ -76,6 +76,11 @@ impl Workspace {
         self.inner.view(from, to).unwrap_or_default().to_string()
     }
 
+    /// Inspect projected inputs, request or interrupt an analysis, and open encrypted reports.
+    pub fn analysis(&self,action:String,param:String)->String{
+        self.inner.analysis(&action,&param).unwrap_or_default().to_string()
+    }
+
     /// Study a draft or explicitly operate a simulation. No real order interface exists.
     pub fn strategy(&self, real: bool, request: String) -> String {
         self.inner.strategy(real, &request).to_string()
