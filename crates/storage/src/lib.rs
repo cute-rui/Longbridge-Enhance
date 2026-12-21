@@ -55,34 +55,18 @@ fn connect(path: &Path, key: &[u8]) -> Result<Connection> {
     Ok(db)
 }
 
-#[cfg(windows)]
 pub fn data_dir() -> Result<std::path::PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA").ok_or(VaultError::Store)?;
-    let dir = std::path::PathBuf::from(local).join("LongbridgeEnhance");
-    if !dir.is_absolute() {
-        return Err(VaultError::Store);
-    }
-    std::fs::create_dir_all(&dir).map_err(|_| VaultError::Store)?;
-    Ok(dir)
+    enhance_platform::data_dir().map_err(|_|VaultError::Store)
 }
 
 impl Vault {
-    #[cfg(windows)]
     pub fn system() -> Result<Self> {
-        let root = data_dir()?;
-        let path = root.join("portfolio.db");
-        let entry = keyring::Entry::new("LongbridgeEnhance", "local-vault-v1")
-            .map_err(|_| VaultError::Key)?;
-        let key = match entry.get_secret() {
-            Ok(key) => Zeroizing::new(key),
-            Err(keyring::Error::NoEntry) if !path.exists() => {
-                let mut key = Zeroizing::new(vec![0; 32]);
-                getrandom::fill(&mut key).map_err(|_| VaultError::Key)?;
-                entry.set_secret(&key).map_err(|_| VaultError::Key)?;
-                key
-            }
-            _ => return Err(VaultError::Key),
-        };
+        let root=data_dir()?;
+        let lock=std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("vault.lock")).map_err(|_|VaultError::Store)?;
+        lock.try_lock().map_err(|_|VaultError::Locked)?;
+        let path=root.join("portfolio.db");
+        let exists=path.try_exists().map_err(|_|VaultError::Store)?;
+        let key=enhance_platform::vault_key(exists).map_err(|_|VaultError::Key)?;
         Self::open(&path, key)
     }
 

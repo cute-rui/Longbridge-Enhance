@@ -227,13 +227,8 @@ impl Drop for Desktop {
     }
 }
 
-#[cfg(windows)]
 fn open_store() -> Result<(Vault, PathBuf), VaultError> {
     Ok((Vault::system()?, enhance_storage::data_dir()?))
-}
-#[cfg(not(windows))]
-fn open_store() -> Result<(Vault, PathBuf), VaultError> {
-    Err(VaultError::Unsupported)
 }
 
 fn status(shared: &Shared, msg: &'static str) {

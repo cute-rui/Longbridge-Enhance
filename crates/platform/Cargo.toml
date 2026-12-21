@@ -1,0 +1,23 @@
+[package]
+name = "enhance-platform"
+version = "0.2.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+zeroize = "1"
+getrandom = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+tempfile = "3"
+nsh-updater = "=0.10.1"
+serde_json = "1"
+base64 = "0.22"
+ed25519-dalek = "2"

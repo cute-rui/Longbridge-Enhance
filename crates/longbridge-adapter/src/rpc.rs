@@ -176,17 +176,19 @@ pub(super) struct Bridge {
     pub symbols: Vec<String>,
 }
 
-pub(super) fn command() -> Command {
-    let mut cmd = Command::new("longbridge");
+pub(super) fn command() -> Result<Command> {
+    let (exe,path)=enhance_platform::cli(enhance_platform::Tool::Longbridge).ok_or(FeedError::MissingCli)?;
+    let mut cmd = Command::new(exe);
+    cmd.env("PATH",path);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
     cmd.kill_on_drop(true).stderr(Stdio::null());
-    cmd
+    Ok(cmd)
 }
 
 impl Bridge {
     pub async fn connect() -> Result<Self> {
-        let mut cli = command();
+        let mut cli = command()?;
         cli.arg("serve");
         Self::open(cli).await
     }

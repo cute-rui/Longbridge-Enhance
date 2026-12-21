@@ -2,7 +2,6 @@
 use super::*;
 use reqwest::{redirect::Policy, Client, Url};
 use tokio::sync::watch;
-use zeroize::Zeroizing;
 
 #[derive(Clone, Debug)]
 pub struct Provider {
@@ -10,19 +9,6 @@ pub struct Provider {
     pub model: String,
     url: Url,
     vault: Option<&'static str>,
-}
-
-#[cfg(windows)]
-fn secret(target: &str) -> Result<Zeroizing<String>> {
-    keyring::Entry::new_with_target(target, "LongbridgeEnhance", "analysis")
-        .and_then(|e| e.get_password())
-        .map(Zeroizing::new)
-        .map_err(|_| Error::Missing)
-}
-
-#[cfg(not(windows))]
-fn secret(_: &str) -> Result<Zeroizing<String>> {
-    Err(Error::Missing)
 }
 
 impl Provider {
@@ -128,7 +114,7 @@ impl Provider {
             .map_err(|_| Error::Offline)?;
         let mut post = client.post(self.url.clone()).json(&body);
         if let Some(target) = self.vault {
-            let key = secret(target)?;
+            let key = enhance_platform::provider_key(target).map_err(|_|Error::Missing)?;
             if key.trim().is_empty() {
                 return Err(Error::Missing);
             }

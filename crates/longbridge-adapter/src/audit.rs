@@ -11,7 +11,7 @@ pub(super) async fn read(args: &[&str]) -> Option<Value> {
     if std::env::var_os("CI").is_some() {
         return None;
     }
-    let mut cmd = rpc::command();
+    let mut cmd = rpc::command().ok()?;
     cmd.args(args)
         .args(["--format", "json"])
         .stdin(Stdio::null());

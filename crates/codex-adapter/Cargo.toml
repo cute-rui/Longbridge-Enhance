@@ -1,16 +1,14 @@
 [package]
 name = "codex-adapter"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+enhance-platform = { path = "../platform" }
 reqwest = {version="0.12", default-features=false, features=["rustls-tls","json"]}
 zeroize = "1"
 enhance-engine = { path = "../engine" }
 tokio = { version = "1", features = ["io-util", "process", "rt", "macros", "time", "sync"] }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
-
-[target.'cfg(windows)'.dependencies]
-keyring = {version="3",features=["windows-native"]}

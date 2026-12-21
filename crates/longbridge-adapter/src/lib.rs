@@ -215,7 +215,7 @@ impl Feed {
 
 /// Probe the installed CLI for local storage isolation. Never serialize its result into a UI or model response.
 pub async fn identity() -> Result<Option<String>> {
-    let mut cmd = rpc::command();
+    let mut cmd = rpc::command()?;
     let output = tokio::time::timeout(
         Duration::from_secs(8),
         cmd.args(["auth", "status", "--format", "json"])

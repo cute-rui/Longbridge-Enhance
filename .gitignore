@@ -18,6 +18,7 @@ __pycache__/
 .longbridge/
 **/credentials*
 **/secrets*
+*.secret
 *.pem
 *.key
 *.p12

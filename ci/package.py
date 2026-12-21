@@ -1,0 +1,52 @@
+"""Inspect the native update package produced on the same GitHub runner."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+target = sys.argv[1]
+config = json.loads(Path("nsh.json").read_text(encoding="utf-8"))
+version = config["version"]
+name = config["name"]
+folder = Path(".nsh/out")
+dist = Path("dist")
+dist.mkdir(exist_ok=True)
+prefix = f"Longbridge-Enhance-{version}-{target}"
+suffix = ".zip" if target.startswith("windows") else ".tar.gz"
+archive, = folder.glob(f"*-{version}-{target}{suffix}")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    if suffix == ".zip":
+        with zipfile.ZipFile(archive) as portable:
+            portable.extractall(root)
+        binary, = root.rglob(name + ".exe")
+        if binary.read_bytes() != (folder / name / binary.name).read_bytes():
+            raise ValueError("Unexpected update executable")
+        shutil.copyfile(folder / (name + "-setup.exe"), dist / (prefix + "-setup.exe"))
+    else:
+        subprocess.run(["tar", "-xzf", archive, "-C", root], check=True)
+        if target.startswith("macos"):
+            bundle, = root.glob("*.app")
+            subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
+            binary = bundle / "Contents/MacOS" / name
+            subprocess.run(["lipo", "-verify_arch", "arm64" if target.endswith("aarch64") else "x86_64", binary], check=True)
+        else:
+            binary, = (p for p in root.rglob(name) if p.is_file())
+            deps = subprocess.check_output(["ldd", binary], text=True)
+            if "not found" in deps:
+                raise ValueError("Missing Linux runtime library")
+            app = subprocess.Popen(["xvfb-run", "-a", "dbus-run-session", "--", binary], start_new_session=True)
+            try:
+                app.wait(timeout=6)
+                raise ValueError("Linux application exited during startup")
+            except subprocess.TimeoutExpired:
+                import os
+                import signal
+                os.killpg(app.pid, signal.SIGTERM)
+                app.wait(timeout=15)
+
+shutil.copyfile(archive, dist / (prefix + suffix))

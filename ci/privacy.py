@@ -29,7 +29,8 @@ RULES = {
 
 def violations(path: Path, content: bytes) -> list[str]:
     problems = []
-    if path.name not in SPECIAL_NAMES and path.suffix.lower() not in SOURCE_TYPES:
+    if (path.as_posix() != "ci/install-nsh.sh" and path.name not in SPECIAL_NAMES
+            and path.suffix.lower() not in SOURCE_TYPES):
         problems.append("unsupported file type")
     try:
         text = content.decode("utf-8")
