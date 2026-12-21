@@ -55,7 +55,7 @@ fn signed_feed_rejects_wrong_versions_targets_and_bytes() {
         .unwrap()
         .unwrap();
     let download = |data: &[u8]| {
-        let mut d = Download::new(&update.sha256, update.size);
+        let mut d = Download::new(update.sha256.as_deref().unwrap(), update.size);
         for chunk in data.chunks(3) {
             d.update(chunk)?;
         }
