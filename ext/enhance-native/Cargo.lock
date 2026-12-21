@@ -779,7 +779,6 @@ name = "enhance-native"
 version = "0.2.0"
 dependencies = [
  "enhance-engine",
- "enhance-platform",
  "enhance-scheduler",
  "nsh-core",
  "serde_json",

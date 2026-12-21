@@ -1,5 +1,6 @@
 """Inspect the native update package produced on the same GitHub runner."""
 import json
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,14 +33,18 @@ with tempfile.TemporaryDirectory() as temp:
         if target.startswith("macos"):
             bundle, = root.glob("*.app")
             subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
-            binary = bundle / "Contents/MacOS" / name
+            plist = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+            if plist["CFBundleIdentifier"] != config["id"] or plist["CFBundleShortVersionString"] != version:
+                raise ValueError("Unexpected bundle metadata")
+            binary = bundle / "Contents/MacOS" / plist["CFBundleExecutable"]
             subprocess.run(["lipo", "-verify_arch", "arm64" if target.endswith("aarch64") else "x86_64", binary], check=True)
         else:
-            binary, = (p for p in root.rglob(name) if p.is_file())
+            binary, = (p for p in root.rglob("LongbridgeEnhance") if p.is_file())
             deps = subprocess.check_output(["ldd", binary], text=True)
             if "not found" in deps:
                 raise ValueError("Missing Linux runtime library")
-            app = subprocess.Popen(["xvfb-run", "-a", "dbus-run-session", "--", binary], start_new_session=True)
+            app = subprocess.Popen(["xvfb-run", "-a", "dbus-run-session", "--", binary],
+                                   start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 app.wait(timeout=6)
                 raise ValueError("Linux application exited during startup")
