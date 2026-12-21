@@ -2,18 +2,30 @@
 
 [![CI](https://github.com/cute-rui/Longbridge-Enhance/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cute-rui/Longbridge-Enhance/actions/workflows/ci.yml)
 
-面向 Windows x64 的中文投资组合桌面应用。它用本地快照回答三个日常问题。资产发生了什么变化，哪些风险需要复查，之前的决策和模拟策略表现如何。
+支持 Windows、macOS 和 Linux 的中文投资组合桌面应用。它用本地快照回答三个日常问题。资产发生了什么变化，哪些风险需要复查，之前的决策和模拟策略表现如何。
 
 **应用只分析和模拟，不提交委托或移动资金。** 当前为预览版。演示工作区内的账户、持仓、成交和行情均为合成数据。
 
-## 获取应用
+## 下载与安装
 
-1. 打开 [main 分支的 CI](https://github.com/cute-rui/Longbridge-Enhance/actions/workflows/ci.yml?query=branch%3Amain)，选择对应提交且全部通过的运行。
-2. 在页面底部下载 `Longbridge-Enhance-Windows-x64`。GitHub 可能要求先登录。每份 Actions 产物保留 14 天。
-3. 解压外层归档。运行 `Longbridge Enhance-setup.exe` 安装，或解压内层便携包后启动 `Longbridge Enhance.exe`。同目录有 CI 输出的 `SHA256SUMS.txt`。预览包未做代码签名。
-4. 首次体验无需登录。没有账户数据时显示演示工作区。已经接入账户时，可在左下角切换演示与账户。两者的记忆、策略和行情相互隔离。
+**[打开 GitHub Releases 下载最新稳定版](https://github.com/cute-rui/Longbridge-Enhance/releases/latest)**。在页面底部的 Assets 选择与电脑匹配的文件。手动下载时可用同一版本的 `SHA256SUMS.txt` 核对文件。源码归档不包含已编译程序。
 
-如需更新安装包，由维护者在 Actions 选择 **CI → Run workflow**。本项目的编译、格式化、检查、测试和打包统一在 CI 内执行。
+| 系统 | 文件名结尾 | 安装方法 |
+| --- | --- | --- |
+| Windows x64 | `windows-x86_64-setup.exe` 或 `windows-x86_64.zip` | 运行安装包，或完整解压便携包后打开 `Longbridge Enhance.exe`。 |
+| macOS 14+ Apple Silicon | `macos-aarch64.tar.gz` | 解压，将应用移入当前用户可写的「应用程序」目录后打开。 |
+| macOS 14+ Intel | `macos-x86_64.tar.gz` | 同上。可在「关于本机」确认处理器。 |
+| Linux x64 | `linux-x86_64.tar.gz` | 完整解压到自己的目录，运行其中的 `LongbridgeEnhance`。以 Ubuntu 24.04 为基线，需 GTK 4.14 和桌面密钥环。 |
+
+Windows 预览包未做商业代码签名，macOS 使用临时签名，尚未经过 Apple 公证。系统可能阻止首次运行。请保留系统安全设置，无法启动时参考[安装与排错](docs/UPDATES.md)。
+
+首次体验无需登录。没有账户数据时显示演示工作区。已接入账户时，可在左下角切换演示与账户。两者的记忆、策略和行情相互隔离。
+
+## 获取更新
+
+**从 Windows v0.1.0 升级**时，请创建加密备份并退出旧版，然后手动安装 v0.2.0 或更新版本。原系统凭据和数据库继续使用。
+
+从 v0.2.0 开始，默认按本机日期每天首次启动检查一次。顶栏显示可用版本。打开「连接与备份 → 版本与更新」可以随时检查、关闭自动检查、查看更新说明或跳过某一版本。确认下载后可立即安装并重启，也可退出时安装。应用会校验更新清单签名和文件摘要。
 
 ## 第一次使用
 
@@ -36,12 +48,13 @@
 
 ## 开发与安全
 
-[GitHub Actions](.github/workflows/ci.yml) 对提交和拉取请求扫描历史与敏感模式、验证 JSON 契约、检查 Rust 格式和依赖锁、运行 Windows 与 Linux 的 Clippy、测试、Release 构建及原生界面测试，在 Windows 生成安装包和便携包并执行安装检查。只使用公开源码、工具依赖与合成样本。
+[GitHub Actions](.github/workflows/ci.yml) 对提交和拉取请求扫描历史与敏感模式、验证 JSON 契约、检查 Rust 格式和依赖锁、在 Windows、macOS 双架构与 Linux 运行 Clippy、测试、Release 构建、原生界面测试和打包检查。所有编译与验证都在 CI 进行。只使用公开源码、工具依赖与合成样本。
 
 公开仓库中的推送立即可见。请勿提交真实持仓、个人路径、凭据、原始需求、交易流水或客户端输出。禁止在公开问题中粘贴个人截图和日志。详细边界见[安全与备份](docs/SECURITY.md)。
 
 | 文档 | 内容 |
 | --- | --- |
+| [版本与更新](docs/UPDATES.md) | 安装、升级、故障排查和版本发布 |
 | [应用架构](docs/ARCHITECTURE.md) | 桌面、计算、存储、进程和 CI |
 | [金融指标](docs/FINANCIAL-METRICS.md) | 计价口径、归因、期权、风控和数据缺口 |
 | [策略协议](docs/STRATEGY-SPEC.md) | 中文条件、JSON、回测和影子账户 |

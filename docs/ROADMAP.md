@@ -12,14 +12,14 @@
 | 5 风险 | 集中度、收益、回撤、尾部损失、现货压力测试、指数分位与支撑压力区 | [风险](../crates/engine/tests/risk.rs)、[技术指标](../crates/engine/tests/technical.rs) |
 | 6 策略 | 受限中文条件、JSON 校验、训练与验证窗口、滑点及费用、模拟审批 | [规则生成](../crates/strategy-engine/src/author.rs)、[回放](../crates/strategy-engine/tests/replay.rs) |
 | 7 长期比较 | 近月成交行为、冻结组合、多版本单标的影子账户、手工 ETF 穿透 | [行为](../crates/engine/src/behavior.rs)、[模拟](../crates/scheduler/src/paper.rs)、[穿透](../crates/scheduler/src/exposure.rs) |
-| 8 数据保护与发布 | SQLCipher、Windows 凭据、备份恢复、安装与卸载检查 | [加密存储](../crates/storage/tests/vault.rs)、[CI](../.github/workflows/ci.yml) |
+| 8 数据保护与发布 | SQLCipher、三系统凭据、备份恢复、安装与签名更新 | [加密存储](../crates/storage/tests/vault.rs)、[升级](../crates/storage/tests/upgrade.rs)、[CI](../.github/workflows/ci.yml) |
 
 ## 仍受限制的场景
 
 - 真实券商、行情、模型订阅和付费 API 不在 CI 中使用。支持范围取决于可见字段、当前 CLI 协议和市场权限。多币种资产可能缺少可靠汇率，缺失的成交方向、交割物、公司行动和不匹配的对账时间不能补造。
 - 组合关系必须由用户核实。敏感度和 IV 分位需要真实返回及历史积累。没有可验证历史期权序列时不启用期权回测。ETF 成分和行业需自行提供来源日期。
 - 本地查询和策略生成采用受限中文表达。云端报告使用有限评论和已登记数据引用。保留本地分析记录，不跨启动复用外部会话。不能把自然语言输出作为真实金融事实。
-- 应用关闭后停止后台进程，无常驻托盘任务。当前交付 Windows x64 预览包，未提供签名、自动更新、跨设备密钥迁移或对真实账户环境的长期运行保证。
+- 应用关闭后停止后台进程，无常驻托盘任务。当前提供 Windows x64、macOS Apple Silicon 与 Intel、Linux x64 预览包和签名更新。尚无商用系统签名、Apple 公证、跨设备密钥迁移或真实账户环境的长期运行保证。
 
 ## 后续工作
 

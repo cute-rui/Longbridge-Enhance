@@ -43,6 +43,20 @@ jobs:
       - name: Check tracked files and JSON examples
         run: python3 ci/privacy.py
 
+  feed:
+    name: Exercise signed feed with synthetic files
+    needs: privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Native Shell
+        run: bash ci/install-nsh.sh
+      - name: Sign locally in the runner and reject modified bytes
+        run: node --experimental-strip-types ci/release.ts fixture
+
   sources:
     name: Rust format and dependency locks
     needs: privacy
@@ -245,3 +259,23 @@ jobs:
             ext/enhance-native/target
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  rehearsal:
+    name: Rehearse signed GitHub update
+    needs: [privacy, sources, rust, desktop, feed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download exact desktop artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Install pinned Native Shell
+        run: bash ci/install-nsh.sh
+      - name: Exercise release assembly with a disposable signing key
+        run: node --experimental-strip-types ci/release.ts rehearse

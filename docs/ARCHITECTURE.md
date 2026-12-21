@@ -24,6 +24,7 @@ flowchart LR
 - [engine](../crates/engine/src) 提供金额、快照、归因、市场序列、风险、决策和模型引用逻辑。平台服务只依赖公开的领域结构。
 - [scheduler](../crates/scheduler/src) 持有账户和演示两套状态。按账户加载上一份快照、日线、日历、记忆、策略和报告。切换账户会取消原来的模型工作并刷新视图。
 - [longbridge-adapter](../crates/longbridge-adapter/src) 将枚举映射为固定 JSON-RPC 方法。报价与响应可交错到达，按请求编号分流，旧报价不能覆盖较新的带时间戳报价。独立进程处理补充查询。
+- [platform](../crates/platform/src) 提供各系统的数据目录、密钥、服务凭证及固定程序的可执行文件查找。Linux 使用带加密传输的同步 Secret Service，macOS 使用登录钥匙串。Windows 沿用既有凭据名称。
 - [storage](../crates/storage/src) 维护版本化的快照与区间流水表、按账户隔离的记录表。每个区间的快照和流水在一次数据库事务内追加。附加行情、策略和报告独立写入，缺失时单独降级。
 - [strategy-engine](../crates/strategy-engine/src) 只依赖行情和纯计算。它无法取得券商客户端。回测和模拟共用成交算法。
 - [codex-adapter](../crates/codex-adapter/src) 负责 App Server 协议和显式选择的结构化 API 请求。模型只能引用本轮投影。
@@ -37,6 +38,6 @@ flowchart LR
 
 ## CI 约束
 
-根 Cargo 工作区和独立的 Native Shell 扩展分别提交锁文件。CI 生成规范化格式与依赖锁差异并阻止不一致的版本通过。Windows 和 Linux 分别编译、测试计算层和执行原生界面用例。打包任务使用固定版本 Native Shell，并校验安装版与便携版主程序。工作流缓存仅用于加速编译。应按最终提交检查全部任务，不能将中途生成的包当作完整验收。
+根 Cargo 工作区和独立的 Native Shell 扩展分别提交锁文件。CI 生成规范化格式与依赖锁差异并阻止不一致的版本通过。Windows、Linux 和两种 macOS 架构分别编译、测试计算层并执行原生界面用例。打包任务使用固定版本 Native Shell，执行平台专属检查和签名清单演练。[发布工作流](../.github/workflows/release.yml)按主分支提交提取通过验收的产物。工作流缓存仅用于加速编译。应按最终提交检查全部任务，不能将中途生成的包当作完整验收。
 
 CI 设置隔离模式。原生应用不会启动任何真实账户或模型进程，协议测试直接启动 [broker.py](../fixtures/broker.py) 和 [codex.py](../fixtures/codex.py) 两个合成对端。

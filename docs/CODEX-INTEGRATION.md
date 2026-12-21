@@ -18,9 +18,9 @@
 
 ## 可选的一次性模型
 
-在启动应用前为所需后端设置 Windows 用户环境变量。环境变量只放模型标识和不带密钥的 URL。密钥使用 Windows 凭据管理器的普通凭据，用户名可填 `analysis`，密码字段填写对应服务密钥。严禁将服务配置提交到仓库。
+为应用进程设置下表的环境变量。环境变量只放模型标识和不带密钥的 URL。密钥由操作系统保管。Windows 使用凭据管理器的普通凭据，macOS 使用登录钥匙串的通用密码，Linux 使用 Secret Service。Windows 的目标名、macOS 和 Linux 的服务名均见下表，用户名使用 `analysis`。严禁将服务配置提交到仓库。
 
-| 后端 | 模型标识 | 完整接口地址 | Windows 凭据目标 |
+| 后端 | 模型标识 | 完整接口地址 | 凭据目标或服务名 |
 | --- | --- | --- | --- |
 | OpenAI | `LBE_OPENAI_MODEL` | 固定为 OpenAI Chat Completions | `LongbridgeEnhance-OpenAI` |
 | 兼容服务 | `LBE_COMPATIBLE_MODEL` | `LBE_COMPATIBLE_URL`，仅 HTTPS | `LongbridgeEnhance-Compatible` |
