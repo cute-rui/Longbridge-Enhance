@@ -17,6 +17,16 @@ pub struct Desk;
 
 #[module]
 impl Desk {
+    /// Distribution metadata only. A CI process never checks the public feed.
+    pub fn distribution() -> String {
+        serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "arch": std::env::consts::ARCH,
+            "isolated": std::env::var_os("CI").is_some()
+        })
+        .to_string()
+    }
+
     /// Route an on-device question without sending its text to a service.
     pub fn route(question: String) -> String {
         let (page, reply) = enhance_engine::gateway::intent(&question);

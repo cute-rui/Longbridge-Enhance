@@ -28,6 +28,9 @@ test("keeps private quotes separate and allows custom ranges", async () => {
   expect(app.texts()).toContain("剩余融资额度");
   await app.press("连接与备份");
   expect(app.texts()).toContain("创建加密备份");
+  expect(app.texts()).toContain("版本与更新");
+  expect(app.texts().some(t => t.includes("GitHub Releases 稳定版"))).toBe(true);
+  expect(app.texts().includes("下载更新")).toBe(false);
 });
 
 test("requires real terms before adding another option", async () => {

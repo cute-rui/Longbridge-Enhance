@@ -12,7 +12,9 @@ serde_json = "1"
 serde = "1"
 enhance-engine = { path = "../engine" }
 
-
-
 [dev-dependencies]
 tempfile = "3"
+nsh-updater = "=0.10.1"
+base64 = "0.22"
+ed25519-dalek = "2"
+tar = "0.4"

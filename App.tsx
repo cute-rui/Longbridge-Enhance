@@ -1,4 +1,4 @@
-import { cleanup, mount, Scroll, signal, Text, View } from "nsh";
+import { cleanup, mount, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Window } from "nsh/desktop";
 import { Input } from "nsh/base";
 import { Desk, PerformanceChart, Workspace } from "enhance-native";
@@ -12,10 +12,12 @@ import { Strategy } from "./ui/strategy";
 import { Behavior } from "./ui/behavior";
 import { Calendar, type Timeline } from "./ui/calendar";
 import { Risk } from "./ui/risk";
+import { desktopUpdates, system, Updates } from "./ui/updates";
 import { Options } from "./ui/options";
 
 function App() {
   const page = signal("今日简报");
+  const updates = desktopUpdates(() => page.set("连接与备份"));
   const question = signal("");
   const answer = signal("");
   let noteDraft="";
@@ -84,7 +86,7 @@ function App() {
     answer.set(response);
     question.set("");
   };
-  const sidebar = signal(true);
+  const sidebar = signal(windowSize().width >= 1120);
   const restore = signal("");
   const compact = signal(false);
   const custom = signal(false);
@@ -157,6 +159,9 @@ function App() {
         <View class="bg-[#64dfc1] rounded-lg px-2 py-1"><Text class="font-bold text-[#102f3c]">LE</Text></View>
         <Text class="font-semibold text-white text-lg">Longbridge Enhance</Text>
       </View>
+      <If when={!!updates.state().release}>
+        <Action label={"更新  v"+updates.state().release?.version} active run={()=>page.set("连接与备份")}/>
+      </If>
       <If when={local()}>
         <Action label={connection(health().state)} active run={()=>page.set("连接与备份")}/>
         <Action label={health().codex?.signed_in?"模型与报告":"本地分析"} active run={()=>page.set("AI 报告")}/>
@@ -214,6 +219,13 @@ function App() {
             <Assistant transfer={transfer} openFrame={openFrame} session={session} real={local()} health={health()}/>
           </If>
           <If when={page() === "连接与备份"}>
+            <Updates updates={updates} busy={health().analysis.busy}/>
+            <If when={health().state === "locked"}>
+              <View class="rounded-xl bg-[#fff3dd] p-4 gap-2">
+                <Text class="font-semibold text-[#98601f]">加密账户库未能打开</Text>
+                <Text class="text-sm text-[#42576a]">{system.help+" 确认数据目录可访问后重新启动。请保留原数据库及密钥，当前可使用演示模式。"}</Text>
+              </View>
+            </If>
             <View class="rounded-xl bg-white p-5 gap-1">
               <Text class="text-lg text-[#102f3c] font-semibold">本机连接</Text>
               <Row label="Longbridge CLI" value={connection(health().state)}/>
@@ -234,7 +246,7 @@ function App() {
             </View>
             <View class="rounded-xl bg-white p-5 gap-3">
               <Text class="text-lg text-[#102f3c] font-semibold">加密备份</Text>
-              <Text class="text-sm text-[#42576a]">文件保存在 Windows 本地应用数据目录下的 LongbridgeEnhance 文件夹，恢复需要原系统凭据。仅备份账户工作区。</Text>
+              <Text class="text-sm text-[#42576a]">{system.name+" 的备份保存在"+system.folder+"下的 LongbridgeEnhance 文件夹。恢复需要原"+system.keys+"中的密钥。仅备份账户工作区。"}</Text>
               <Action label="创建加密备份" active run={()=>session.backup()}/>
               <If when={health().backup != null}><Text>{health().backup ? "备份已写入" : "备份失败"}</Text></If>
               <If when={health().recovery==="queued"} else={<View class="gap-2">
@@ -242,7 +254,7 @@ function App() {
                 <If when={health().recovery==="error"}><Text>恢复失败，原工作区保留。</Text></If>
                 {health().copies.map(id=><Action label={"选择备份  "+instant(Number(id)/1000)} active={restore()===id} run={()=>restore.set(id)}/>)}
                 <If when={!!restore()}>
-                  <Text class="text-sm text-[#98601f]">下次启动将恢复所有工作区，恢复前保留一份当前数据库的加密副本。需要原 Windows 凭据。</Text>
+                  <Text class="text-sm text-[#98601f]">下次启动将恢复所有工作区，恢复前保留一份当前数据库的加密副本。需要原系统凭据。</Text>
                   <View class="flex-row">
                     <Action label="确认下次启动恢复" active run={()=>{session.recover(restore());restore.set("");}}/>
                     <Action label="返回" run={()=>restore.set("")}/>

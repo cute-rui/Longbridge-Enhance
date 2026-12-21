@@ -244,7 +244,7 @@ pub async fn enrich(s: &mut Schedule) {
     let start = (day - Days::new(1)).to_string();
     let end = (day + Days::new(15)).to_string();
     for (kind, by, filter) in CALENDARS {
-        let Ok(mut cmd) = rpc::command() else {return};
+        let Ok(mut cmd) = rpc::command() else { return };
         cmd.args([
             "finance-calendar",
             kind,

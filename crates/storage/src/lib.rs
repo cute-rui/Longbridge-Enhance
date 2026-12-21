@@ -56,17 +56,22 @@ fn connect(path: &Path, key: &[u8]) -> Result<Connection> {
 }
 
 pub fn data_dir() -> Result<std::path::PathBuf> {
-    enhance_platform::data_dir().map_err(|_|VaultError::Store)
+    enhance_platform::data_dir().map_err(|_| VaultError::Store)
 }
 
 impl Vault {
     pub fn system() -> Result<Self> {
-        let root=data_dir()?;
-        let lock=std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("vault.lock")).map_err(|_|VaultError::Store)?;
-        lock.try_lock().map_err(|_|VaultError::Locked)?;
-        let path=root.join("portfolio.db");
-        let exists=path.try_exists().map_err(|_|VaultError::Store)?;
-        let key=enhance_platform::vault_key(exists).map_err(|_|VaultError::Key)?;
+        let root = data_dir()?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(root.join("vault.lock"))
+            .map_err(|_| VaultError::Store)?;
+        lock.try_lock().map_err(|_| VaultError::Locked)?;
+        let path = root.join("portfolio.db");
+        let exists = path.try_exists().map_err(|_| VaultError::Store)?;
+        let key = enhance_platform::vault_key(exists).map_err(|_| VaultError::Key)?;
         Self::open(&path, key)
     }
 

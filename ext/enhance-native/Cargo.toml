@@ -7,7 +7,6 @@ publish = false
 [workspace]
 
 [dependencies]
-enhance-platform = { path = "../../crates/platform" }
 nsh-core = "=0.10.1"
 enhance-engine = { path = "../../crates/engine" }
 serde_json = "1"

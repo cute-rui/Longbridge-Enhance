@@ -78,9 +78,10 @@ pub struct CodexManager {
 
 impl CodexManager {
     pub async fn connect(dir: &Path) -> Result<Self> {
-        let (exe,path)=enhance_platform::cli(enhance_platform::Tool::Codex).ok_or(Error::Missing)?;
+        let (exe, path) =
+            enhance_platform::cli(enhance_platform::Tool::Codex).ok_or(Error::Missing)?;
         let mut spawn = Command::new(exe);
-        spawn.env("PATH",path);
+        spawn.env("PATH", path);
         #[cfg(windows)]
         spawn.creation_flags(0x08000000);
         spawn.current_dir(dir);

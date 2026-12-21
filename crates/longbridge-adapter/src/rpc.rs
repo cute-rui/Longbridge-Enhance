@@ -177,9 +177,10 @@ pub(super) struct Bridge {
 }
 
 pub(super) fn command() -> Result<Command> {
-    let (exe,path)=enhance_platform::cli(enhance_platform::Tool::Longbridge).ok_or(FeedError::MissingCli)?;
+    let (exe, path) =
+        enhance_platform::cli(enhance_platform::Tool::Longbridge).ok_or(FeedError::MissingCli)?;
     let mut cmd = Command::new(exe);
-    cmd.env("PATH",path);
+    cmd.env("PATH", path);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
     cmd.kill_on_drop(true).stderr(Stdio::null());

@@ -114,7 +114,7 @@ impl Provider {
             .map_err(|_| Error::Offline)?;
         let mut post = client.post(self.url.clone()).json(&body);
         if let Some(target) = self.vault {
-            let key = enhance_platform::provider_key(target).map_err(|_|Error::Missing)?;
+            let key = enhance_platform::provider_key(target).map_err(|_| Error::Missing)?;
             if key.trim().is_empty() {
                 return Err(Error::Missing);
             }
