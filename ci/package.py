@@ -37,7 +37,9 @@ with tempfile.TemporaryDirectory() as temp:
             if plist["CFBundleIdentifier"] != config["id"] or plist["CFBundleShortVersionString"] != version:
                 raise ValueError("Unexpected bundle metadata")
             binary = bundle / "Contents/MacOS" / plist["CFBundleExecutable"]
-            subprocess.run(["lipo", "-verify_arch", "arm64" if target.endswith("aarch64") else "x86_64", binary], check=True)
+            expected = "arm64" if target.endswith("aarch64") else "x86_64"
+            if subprocess.check_output(["lipo", "-archs", binary], text=True).split() != [expected]:
+                raise ValueError("Unexpected macOS executable architecture")
         else:
             binary, = (p for p in root.rglob("LongbridgeEnhance") if p.is_file())
             deps = subprocess.check_output(["ldd", binary], text=True)
