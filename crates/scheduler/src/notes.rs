@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Notes {
     pub(super) study: Option<Value>,
-    pub(super) checks: super::cache::Cache<usize,Value>,
+    pub(super) checks: super::cache::Cache<usize, Value>,
     pub(super) simulations: super::cache::Simulations,
     pub(super) option_case: Option<Value>,
     pub(super) policy: Option<super::exposure::Policy>,

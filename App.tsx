@@ -1,4 +1,4 @@
-import { cleanup, mount, Scroll, signal, Text, View, windowSize } from "nsh";
+import { cleanup, computed, mount, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Window } from "nsh/desktop";
 import { Input } from "nsh/base";
 import { Desk, PerformanceChart, Workspace } from "enhance-native";
@@ -15,6 +15,24 @@ import { Risk } from "./ui/risk";
 import { Guardrails } from "./ui/exposure";
 import { desktopUpdates, system, Updates } from "./ui/updates";
 import { Options } from "./ui/options";
+
+function Flows(p:{data:Overview}) {
+  const offset=signal(0);
+  const rows=computed(()=>p.data.flows.slice().sort((a,b)=>b.at-a.at));
+  const first=()=>offset()<rows().length?offset():0;
+  const visible=()=>rows().slice(first(),first()+50);
+  return <View class="rounded-xl bg-white p-5">
+    <Text class="font-semibold text-[#102f3c] mb-3">区间明细</Text>
+    <If when={rows().length>0} else={<Text>{p.data.report ? "所选区间无记录" : "无法确认区间流水"}</Text>}>
+      <View class="flex-row items-center gap-2">
+        <Text class="text-sm text-[#637885]">{(first()+1)+" – "+Math.min(first()+50,rows().length)+" / "+rows().length+" · 最新在前"}</Text>
+        <If when={first()>0}><Action label="上一页" run={()=>offset.set(first()-50)}/></If>
+        <If when={first()+50<rows().length}><Action label="下一页" run={()=>offset.set(first()+50)}/></If>
+      </View>
+      {visible().map(f=><Row label={new Date(f.at*1000).toISOString().slice(0,10)+"  ·  "+flowLabel(f.movement)} value={amount(f.amount,true)}/>)}
+    </If>
+  </View>;
+}
 
 function App() {
   const page = signal("今日简报");
@@ -34,12 +52,25 @@ function App() {
     const value = JSON.parse(session.timeline(local(),""));
     if(value) events.set(value);
   };
-  const read = (from = -1, to = -1): Overview | null => local()
-    ? JSON.parse(session.overview(from, to)) : overview(from, to);
+  // Avoid re-parsing large chart payloads when alternating between presets.
+  const recent = new Map<string,Overview>();
+  const read = (from = -1, to = -1): Overview | null => {
+    const key=from+"/"+to;
+    const hit=recent.get(key);
+    if(hit)return hit;
+    const value:Overview|null = local() ? JSON.parse(session.overview(from,to)) : overview(from,to);
+    if(value && value.flows.length<=1000 && value.snapshot.positions.length<=500){
+      if(recent.size>=4)recent.delete(recent.keys().next().value??"");
+      recent.set(key,value);
+    }
+    return value;
+  };
   const source = (account: boolean) => {
     if (account && !health().count) return;
+    recent.clear();
     local.set(account);
     noteDraft="";decisionDraft="";
+    search.set("");byValue.set(false);
     question.set(""); answer.set(""); ticker.set(".NDX.US");
     const updated = read();
     if (!updated) {
@@ -115,6 +146,7 @@ function App() {
     const next: Health = JSON.parse(raw);
     const changed = next.revision !== health().revision;
     const switched = next.workspace !== health().workspace;
+    if(changed||switched) recent.clear();
     health.set(next);
     if(switched && local()) {source(next.count>0);selected=next.count>0;return;}
     if(changed || updateEvents) updateCalendar();
@@ -161,6 +193,14 @@ function App() {
   const snap = () => data().snapshot;
   const report = () => data().report;
   const curve = () => data().curves;
+  const search = signal("");
+  const byValue = signal(false);
+  const holdings = computed(()=>{
+    const query=search().toUpperCase().trim();
+    const entries=snap().positions.filter(p=>p.symbol.toUpperCase().includes(query));
+    if(byValue())entries.sort((a,b)=>(b.value==null?-1:Math.abs(b.value))-(a.value==null?-1:Math.abs(a.value)));
+    return entries;
+  });
   const dates = () => data().dates;
 
   return <View class="flex-1 bg-[#f3f6f7]">
@@ -338,7 +378,13 @@ function App() {
             </View>
           </If>
           <If when={page() === "我的持仓"}>
-            {snap().positions.map(p => <View class="rounded-xl bg-white p-5">
+            <View class="rounded-xl bg-white p-4 flex-row items-center gap-3">
+              <Field label="搜索持仓代码" value={search()} edit={v=>search.set(v)}/>
+              <Action label="按市值绝对值排序" active={byValue()} run={()=>byValue.update(v=>!v)}/>
+              <Text class="text-sm text-[#637885]">{holdings().length+" / "+snap().positions.length}</Text>
+            </View>
+            <If when={!holdings().length}><Text>没有匹配的持仓</Text></If>
+            {holdings().map(p => <View class="rounded-xl bg-white p-5">
               <Text class="text-lg text-[#102f3c] font-semibold">{p.symbol}</Text>
               <Row label="持有数量" value={p.units}/>
               <Row label="市值" value={amount(p.value)}/>
@@ -355,11 +401,7 @@ function App() {
             <Options session={session} snapshot={snap()} tape={data().tape} date={dates()[1]} connected={local()}/>
           </If>
           <If when={page() === "资金流水"}>
-            <View class="rounded-xl bg-white p-5">
-              <Text class="font-semibold text-[#102f3c] mb-3">区间明细</Text>
-              {data().flows.map(f=><Row label={new Date(f.at*1000).toISOString().slice(0,10)+"  ·  "+flowLabel(f.movement)} value={amount(f.amount,true)}/>)}
-              <If when={data().flows.length===0}><Text>{report() ? "所选区间无记录" : "无法确认区间流水"}</Text></If>
-            </View>
+            <Flows data={data()}/>
           </If>
         </View>
       </Scroll>

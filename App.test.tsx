@@ -9,6 +9,9 @@ test("reconciles intervals through the Rust bridge", async () => {
   expect(app.texts()).toContain("+500.00");
   await app.press("我的持仓");
   expect(app.texts()).toContain("DEMO.US");
+  await app.press("按市值绝对值排序");
+  await app.type("label:搜索持仓代码","index");
+  expect(app.texts()).toContain("1 / 3");
   await app.press("资金流水");
   expect(app.texts()).toContain("区间明细");
   await app.press("收起概览");
@@ -150,6 +153,8 @@ test("shares local limits with the briefing and creates review-only models", asy
   await app.press("上日收盘");
   expect(app.texts()).toContain("现金储备不足");
   await app.press("策略实验室");
+  await app.press("对比两种模型");
+  expect(app.texts()).toContain("同一标的与费用 · 限仓 / 限仓加退出");
   await app.press("限仓与现金储备");
   await app.press("校验并回测");
   expect(app.texts()).toContain("样本外最大回撤");

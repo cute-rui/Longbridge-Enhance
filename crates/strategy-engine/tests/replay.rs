@@ -71,29 +71,53 @@ fn rejects_options_and_missing_benchmark_alignment() {
 }
 
 #[test]
-fn drawdown_only_exits_at_the_next_open_and_blocks_later_buys(){
-    let mut d=draft();
-    d["risk"]["exit_drawdown"]=json!(0.0);
+fn drawdown_only_exits_at_the_next_open_and_blocks_later_buys() {
+    let mut d = draft();
+    d["risk"]["exit_drawdown"] = json!(0.0);
     assert!(Strategy::parse(&d.to_string()).is_err());
-    d["risk"]["exit_drawdown"]=json!(0.1);
-    d["rules"][0]["when"]=json!({"all":[{"gt":[{"ref":"price"},0]}]});
-    d["rules"][0]["then"]=json!({"action":"target_weight","weight":1.});
-    let s=Strategy::parse(&d.to_string()).unwrap();
-    let mut data=demo::series();
-    for (bar,price) in data.get_mut("DEMO.US").unwrap()[251..].iter_mut().zip([100.,89.,75.,125.]) {
-        bar.close=price;
-        bar.low=price;
-        bar.open=price;
-        bar.high=price;
+    d["risk"]["exit_drawdown"] = json!(0.1);
+    d["rules"][0]["when"] = json!({"all":[{"gt":[{"ref":"price"},0]}]});
+    d["rules"][0]["then"] = json!({"action":"target_weight","weight":1.});
+    let s = Strategy::parse(&d.to_string()).unwrap();
+    let mut data = demo::series();
+    for (bar, price) in data.get_mut("DEMO.US").unwrap()[251..]
+        .iter_mut()
+        .zip([100., 89., 75., 125.])
+    {
+        bar.close = price;
+        bar.low = price;
+        bar.open = price;
+        bar.high = price;
     }
-    let run=s.prepare(&data,"DEMO.US",Kind::Stock).unwrap().backtest(config()).unwrap();
-    assert_eq!(run.exit_signal,Some(data["DEMO.US"][252].day));
-    assert_eq!(run.fills.len(),1);
-    assert_eq!(run.fills[0].fill_day,data["DEMO.US"][253].day);
-    assert_eq!(run.units,0.);
+    let run = s
+        .prepare(&data, "DEMO.US", Kind::Stock)
+        .unwrap()
+        .backtest(config())
+        .unwrap();
+    assert_eq!(run.exit_signal, Some(data["DEMO.US"][252].day));
+    assert_eq!(run.fills.len(), 1);
+    assert_eq!(run.fills[0].fill_day, data["DEMO.US"][253].day);
+    assert_eq!(run.units, 0.);
     assert!(run.drawdown < -0.25);
     data.get_mut("DEMO.US").unwrap().truncate(253);
-    let pending=s.prepare(&data,"DEMO.US",Kind::Stock).unwrap().backtest(config()).unwrap();
-    assert_eq!(pending.pending.as_deref(),Some("drawdown_exit"));
+    let pending = s
+        .prepare(&data, "DEMO.US", Kind::Stock)
+        .unwrap()
+        .backtest(config())
+        .unwrap();
+    assert_eq!(pending.pending.as_deref(), Some("drawdown_exit"));
     assert!(pending.fills.is_empty());
+}
+
+#[test]
+fn disjunction_and_order_survive_bound_operands(){
+    let series=demo::series();
+    let mut d=draft();
+    let rules=&mut d["rules"];
+    rules[0]["when"]=json!({"any":[{"lte":[{"ref":"price"},0]},{"gte":[{"ref":"price"},{"ref":"price"}]}]});
+    let mut second=rules[0].clone();
+    second["id"]=json!("later");
+    rules.as_array_mut().unwrap().push(second);
+    let run=Strategy::parse(&d.to_string()).unwrap().prepare(&series,"DEMO.US",Kind::Stock).unwrap().backtest(config()).unwrap();
+    assert_eq!(run.fills[0].rule,"reduce_exposure");
 }

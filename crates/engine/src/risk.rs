@@ -168,6 +168,7 @@ pub fn money_weighted(start: &Snapshot, end: &Snapshot, flows: &[Flow]) -> Optio
     }
     for _ in 0..110 {
         let mid = (lo + hi) / 2.;
+        if mid==lo || mid==hi { break; }
         if npv(mid) > 0. {
             lo = mid;
         } else {

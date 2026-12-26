@@ -215,60 +215,74 @@ impl Strategy {
             columns.insert(key.clone(), column);
         }
         let mut signals = vec![None; bars.len()];
-        for (day, signal) in signals.iter_mut().enumerate().skip(min - 1) {
-            let resolve = |value: &Value| -> Result<f64> {
-                if let Some(number) = value.as_f64() {
-                    return Ok(number);
-                }
-                columns[value["ref"].as_str().ok_or(Problem::Schema)?][day].ok_or(Problem::History)
-            };
-            for rule in &self.definition.rules {
-                let (group, tests) = rule.when.first_key_value().ok_or(Problem::Schema)?;
-                let mut matches = group == "all";
-                for comparison in tests {
-                    let (op, pair) = comparison.first_key_value().ok_or(Problem::Schema)?;
-                    let (l, r) = (resolve(&pair[0])?, resolve(&pair[1])?);
-                    let pass = match op.as_str() {
-                        "lt" => l < r,
-                        "gt" => l > r,
-                        "lte" => l <= r,
-                        "gte" => l >= r,
-                        _ => return Err(Problem::Schema),
+        // Bind JSON operands once per rule rather than doing lookups on each session.
+        let operand=|value:&Value| -> Result<Operand<'_>> {
+            if let Some(n)=value.as_f64(){return Ok(Operand::Number(n));}
+            let key=value["ref"].as_str().ok_or(Problem::Schema)?;
+            Ok(Operand::Column(columns.get(key).ok_or(Problem::UnknownInput)?))
+        };
+        for rule in &self.definition.rules {
+            let (group,tests)=rule.when.first_key_value().ok_or(Problem::Schema)?;
+            let all=group=="all";
+            let mut checks=Vec::with_capacity(tests.len());
+            for comparison in tests {
+                let (op,pair)=comparison.first_key_value().ok_or(Problem::Schema)?;
+                checks.push((op.as_str(),operand(&pair[0])?,operand(&pair[1])?));
+            }
+            for (day,signal) in signals.iter_mut().enumerate().skip(min-1) {
+                if signal.is_some(){continue;}
+                let mut matches=all;
+                for (op,left,right) in &checks {
+                    let (l,r)=(left.at(day)?,right.at(day)?);
+                    let pass=match *op{
+                        "lt"=>l<r,
+                        "gt"=>l>r,
+                        "lte"=>l<=r,
+                        "gte"=>l>=r,
+                        _=>return Err(Problem::Schema),
                     };
-                    if group == "all" {
-                        matches &= pass;
-                    } else {
-                        matches |= pass;
-                    }
+                    if pass!=all {matches=pass;break;}
                 }
-                if matches {
-                    *signal = Some((rule.id.clone(), rule.then.clone()));
-                    break;
-                }
+                if matches{*signal=Some((rule.id.clone(),rule.then.clone()));}
             }
         }
         let benchmark = series.get(".NDX.US").and_then(|data| {
-            if data.windows(2).any(|p|p[0].day>=p[1].day) || data.iter().any(|b| !b.valid()) {return None;}
-            aligned(bars,data)
-                .map(|row|row.map(|b|b.close))
+            if data.windows(2).any(|p| p[0].day >= p[1].day) || data.iter().any(|b| !b.valid()) {
+                return None;
+            }
+            aligned(bars, data)
+                .map(|row| row.map(|b| b.close))
                 .collect::<Option<Vec<_>>>()
         });
         Ok(Prepared {
             bars,
             signals,
             start: min - 1,
-            exit_drawdown:self.definition.risk.exit_drawdown,
+            exit_drawdown: self.definition.risk.exit_drawdown,
             benchmark,
         })
     }
 }
 
+enum Operand<'a> {
+    Number(f64),
+    Column(&'a [Option<f64>]),
+}
+impl Operand<'_>{
+    fn at(&self,i:usize)->Result<f64>{
+        match self {
+            Self::Number(n)=>Ok(*n),
+            Self::Column(values)=>values[i].ok_or(Problem::History),
+        }
+    }
+}
+
 // Both series are strictly chronological. Never carry yesterday's value across a gap.
-fn aligned<'a>(days:&'a [Bar], source:&'a [Bar]) -> impl Iterator<Item=Option<&'a Bar>> + 'a {
-    let mut rows=source.iter().peekable();
+fn aligned<'a>(days: &'a [Bar], source: &'a [Bar]) -> impl Iterator<Item = Option<&'a Bar>> + 'a {
+    let mut rows = source.iter().peekable();
     days.iter().map(move |bar| {
         while rows.next_if(|v| v.day < bar.day).is_some() {}
-        rows.next_if(|v|v.day==bar.day)
+        rows.next_if(|v| v.day == bar.day)
     })
 }
 

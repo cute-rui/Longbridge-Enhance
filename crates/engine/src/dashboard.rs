@@ -15,7 +15,8 @@ pub fn curves(history: &History) -> Option<(Vec<f64>, Vec<f64>)> {
 }
 
 fn chart(history: &History, frames: &[Snapshot]) -> Option<(Vec<f64>, Vec<f64>)> {
-    let nav = nav(history, frames)?;
+    let mut nav=Vec::with_capacity(frames.len());
+    walk(history,frames,|_,value|nav.push(value))?;
     let benchmark = frames.first()?.benchmark?;
     let index = frames
         .iter()
@@ -25,14 +26,19 @@ fn chart(history: &History, frames: &[Snapshot]) -> Option<(Vec<f64>, Vec<f64>)>
 }
 
 /// Peak-to-end and worst drawdowns use all observed points and exclude external cash flows.
-pub fn drawdowns(history:&History, start:usize, end:usize) -> Option<(f64,f64)> {
-    let values=nav(history,history.snapshots.get(start..=end)?)?;
-    if values.iter().any(|v| *v<=0.) {return None;}
-    let peak=values.iter().copied().reduce(f64::max)?;
-    Some((values.last()?/peak-1., risk::drawdown(&values)?))
+pub fn drawdowns(history: &History, start: usize, end: usize) -> Option<(f64, f64)> {
+    let mut peak=100_f64;
+    let mut worst=0_f64;
+    let mut positive=true;
+    let last=walk(history,history.snapshots.get(start..=end)?,|_,value|{
+        positive &= value>0.;
+        peak=peak.max(value);
+        worst=worst.min(value/peak-1.);
+    })?;
+    positive.then_some((last/peak-1.,worst))
 }
 
-fn nav(history: &History, frames: &[Snapshot]) -> Option<Vec<f64>> {
+fn walk(history:&History,frames:&[Snapshot],mut observe:impl FnMut(usize,f64))->Option<f64> {
     let first = frames.first()?;
     let last = frames.last()?;
     if frames.len() < 2
@@ -53,9 +59,8 @@ fn nav(history: &History, frames: &[Snapshot]) -> Option<Vec<f64>> {
     let mut flows = deposits.into_iter().peekable();
 
     let mut base = 100.;
-    let mut nav = vec![base];
-
-    for pair in frames.windows(2) {
+    observe(0,base);
+    for (i,pair) in frames.windows(2).enumerate() {
         let a = &pair[0];
         let b = &pair[1];
         if a.net <= 0 {
@@ -69,31 +74,51 @@ fn nav(history: &History, frames: &[Snapshot]) -> Option<Vec<f64>> {
         if !base.is_finite() {
             return None;
         }
-        nav.push(base);
+        observe(i+1,base);
     }
-    Some(nav)
+    Some(base)
 }
 
-/// Preserve the full calculation series and transfer a bounded chart to the UI.
-fn plot(nav: &[f64], frames: &[Snapshot]) -> Vec<Vec<f64>> {
-    let n = nav.len();
-    let indices: Vec<_> = if n <= 1024 {
-        (0..n).collect()
-    } else {
-        (0..1024).map(|i| i * (n - 1) / 1023).collect()
-    };
-    let mut lines = vec![indices.iter().map(|&i| nav[i]).collect()];
-    if let Some(base) = frames.first().and_then(|s| s.benchmark) {
-        if frames.iter().all(|s| s.benchmark.is_some()) {
-            lines.push(
-                indices
-                    .iter()
-                    .map(|&i| 100. * frames[i].benchmark.unwrap_or_default() / base)
-                    .collect(),
-            );
+struct Summary {
+    twr:f64,
+    drawdown:f64,
+    curves:Vec<Vec<f64>>,
+    stats:Option<risk::Risk>,
+}
+
+/// Collect day closes, full-resolution risk and at most 1024 chart points in one pass.
+fn summarize(history:&History,frames:&[Snapshot])->Option<Summary>{
+    let n=frames.len();
+    let mut peak=100_f64;
+    let mut drawdown=0_f64;
+    let mut line=Vec::with_capacity(n.min(1024));
+    let mut market=Vec::with_capacity(n.min(1024));
+    let mut closing=Vec::new();
+    let mut index=Vec::new();
+    let base=frames.first()?.benchmark;
+    let mut complete=base.is_some();
+    let mut next=0;
+    let last=walk(history,frames,|i,value|{
+        let frame=&frames[i];
+        peak=peak.max(value);
+        drawdown=drawdown.min(value/peak-1.);
+        complete &= frame.benchmark.is_some();
+        if i==next {
+            line.push(value);
+            if let (Some(initial),Some(current))=(base,frame.benchmark) {
+                market.push(100.*current/initial);
+            }
+            next=if n<=1024 {i+1} else {line.len()*(n-1)/1023};
         }
-    }
-    lines
+        if frames.get(i+1).is_none_or(|next|next.at.div_euclid(86400)!=frame.at.div_euclid(86400)) {
+            closing.push(value);
+            if let Some(v)=frame.benchmark { index.push(v); }
+        }
+    })?;
+    if index.len()!=closing.len(){index=vec![1.;closing.len()];}
+    let mut curves=vec![line];
+    if complete {curves.push(market);}
+    Some(Summary{twr:last/100.-1.,drawdown,curves,stats:risk::performance(&closing,&index)})
 }
 
 pub fn indices(history: &History, start: &str, end: &str) -> Option<[usize; 2]> {
@@ -138,34 +163,13 @@ pub fn overview(history: &History, start: usize, end: usize) -> Option<Value> {
         .flatten()
         .filter(|v| v.at > s.at && v.at <= e.at)
         .collect();
-    let portfolio = nav(history, range);
-    let stats = portfolio.as_ref().and_then(|values| {
-        let mut closing = Vec::new();
-        let mut market = Vec::new();
-        for (n, v) in range.iter().enumerate() {
-            if range
-                .get(n + 1)
-                .is_some_and(|next| next.at.div_euclid(86400) == v.at.div_euclid(86400))
-            {
-                continue;
-            }
-            closing.push(values[n]);
-            market.push(v.benchmark);
-        }
-        let index = market
-            .into_iter()
-            .collect::<Option<Vec<_>>>()
-            .unwrap_or_else(|| vec![1.; closing.len()]);
-        risk::performance(&closing, &index)
-    });
+    let portfolio=summarize(history,range);
+    let stats=portfolio.as_ref().and_then(|v|v.stats.as_ref());
     let mwr = report
         .as_ref()
         .and_then(|_| risk::money_weighted(s, e, history.book.as_deref()?));
-    let dd = portfolio.as_deref().and_then(risk::drawdown);
-    let twr = portfolio
-        .as_ref()
-        .and_then(|v| v.last())
-        .map(|v| v / 100. - 1.);
+    let dd=portfolio.as_ref().map(|v|v.drawdown);
+    let twr=portfolio.as_ref().map(|v|v.twr);
     let start_mix = risk::concentration(&s.positions);
     let end_mix = risk::concentration(&e.positions);
     let index = |at: Option<i64>| history.snapshots.binary_search_by_key(&at?, |v| v.at).ok();
@@ -179,7 +183,7 @@ pub fn overview(history: &History, start: usize, end: usize) -> Option<Value> {
         "initial":{"cash":s.cash,"net":s.net,"hhi":start_mix.hhi,"options":shares(s),"at":s.at},
         "options":shares(e),"count":history.snapshots.len(),
         "concentration":end_mix,"risk":stats,"twr":twr,"mwr":mwr,"drawdown":dd,
-        "snapshot":e,"change":i128::from(e.net)-i128::from(s.net),"report":report,"largest":weights,"curves":portfolio.as_deref().map(|v|plot(v,range)),
+        "snapshot":e,"change":i128::from(e.net)-i128::from(s.net),"report":report,"largest":weights,"curves":portfolio.as_ref().map(|v|&v.curves),
         "flows":flows, "dates":[date(s.at),date(e.at)],
         "visit":index(history.last_visit),
         "close":index(history.last_close),
@@ -190,6 +194,21 @@ pub fn overview(history: &History, start: usize, end: usize) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn streaming_summary_keeps_day_closes_and_missing_data_semantics(){
+        let mut h=crate::demo::history();
+        let (line,market)=curves(&h).unwrap();
+        let full=overview(&h,0,29).unwrap();
+        assert_eq!(full["curves"],json!([line,market]));
+        assert_eq!(full["drawdown"],json!(risk::drawdown(&line)));
+        assert_eq!(full["risk"],json!(risk::performance(&line,&market)));
+        h.snapshots[12].benchmark=None;
+        assert_eq!(overview(&h,0,29).unwrap()["curves"],json!([line]));
+        h.missing_book_at.push(h.snapshots[16].at);
+        let gap=overview(&h,0,29).unwrap();
+        assert!(gap["drawdown"].is_null()&&gap["curves"].is_null());
+    }
+
     #[test]
     fn bounded_chart_keeps_both_endpoints_without_an_index() {
         let mut h = crate::demo::history();

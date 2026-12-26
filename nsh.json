@@ -1,8 +1,8 @@
 {
   "name": "Longbridge Enhance",
   "id": "app.longbridgeenhance.desktop",
-  "version": "0.2.0",
-  "build": 2,
+  "version": "0.3.0",
+  "build": 3,
   "updater": {
     "github": "cute-rui/Longbridge-Enhance",
     "publicKey": "SdErv3ZzZgg+/N/220uL+eOLtkzDk+sS4urKytRBR50="

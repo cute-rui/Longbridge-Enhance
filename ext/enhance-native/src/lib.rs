@@ -93,12 +93,14 @@ impl Workspace {
 
     /// Skip this tick if a database update owns the workspace.
     pub fn poll(&self) -> String {
-        self.inner.poll().map(|v|v.to_string()).unwrap_or_default()
+        self.inner.poll().map(|v| v.to_string()).unwrap_or_default()
     }
 
     /// Read a local snapshot range. This never substitutes synthetic records.
     pub fn overview(&self, from: i32, to: i32) -> String {
-        self.inner.overview_json(from, to).unwrap_or_else(||"null".into())
+        self.inner
+            .overview_json(from, to)
+            .unwrap_or_else(|| "null".into())
     }
 
     /// Resolve an inclusive UTC date window to snapshot indices.
@@ -115,8 +117,8 @@ impl Workspace {
     }
 
     /// Execute the local policy against the requested snapshot.
-    pub fn checks(&self, real:bool,end:u32) -> String {
-        self.inner.checks(real,end).unwrap_or_default().to_string()
+    pub fn checks(&self, real: bool, end: u32) -> String {
+        self.inner.checks(real, end).unwrap_or_default().to_string()
     }
 
     /// Study a draft or explicitly operate a simulation. No real order interface exists.

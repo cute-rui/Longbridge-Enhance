@@ -60,11 +60,12 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
   const commission=signal("2");
   const slippage=signal("5");
   const study=signal<Study|null>(null);
+  const pair=signal<{cap:Study;exit:Study}|null>(null);
   const error=signal("");
   const paper=signal(false);
   const accounts=signal<Account[]>([]);
   const review=signal(false);
-  const clear=()=>{study.set(null);generated.set(false);error.set("");review.set(false);};
+  const clear=()=>{pair.set(null);study.set(null);generated.set(false);error.set("");review.set(false);};
   const change=(setter:(v:string)=>void,v:string)=>{setter(v);clear();};
   const loadModel=(exit:boolean)=>{
     clear();
@@ -76,9 +77,23 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
     const config={capital:Number(initial()),initial_weight:Number(fraction())/100,
       commission_bps:Number(commission()),slippage_bps:Number(slippage())};
     let request:object={op};
-    if(op==="Study"||op==="Approve"){
+    if(op==="Compare") {pair.set(null);review.set(false);}
+    if(op==="Study"||op==="Approve"||op==="Compare"){
       if([initial(),fraction(),commission(),slippage()].some(v=>!v.trim()||!Number.isFinite(Number(v)))){
         error.set(errors.InvalidCapital);return;
+      }
+      if(op==="Compare"){
+        const models=[false,true].map(exit=>send({op:"Model",exit}));
+        const [left,right]=models;
+        if(!left.draft||!right.draft){error.set(errors.MissingLimits);return;}
+        const check=(draft:string)=>send({op:"Study",draft,symbol:symbol(),config});
+        const a=check(left.draft), b=check(right.draft);
+        if(!a.report||!b.report||a.report.full.first!==b.report.full.first||a.report.full.last!==b.report.full.last){
+          error.set(errors[a.error??b.error??"History"]??errors.History);return;
+        }
+        error.set("");
+        pair.set({cap:a.report,exit:b.report});
+        return;
       }
       request={op,draft:draft(),symbol:symbol(),config,...(op==="Approve"?{approved:true}:{})};
     }
@@ -123,7 +138,18 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
           <View class="flex-row gap-2 flex-wrap">
             <Action label="限仓与现金储备" run={()=>loadModel(false)}/>
             <Action label="限仓与回撤退出" run={()=>loadModel(true)}/>
+            <Action label="对比两种模型" active run={()=>run("Compare")}/>
           </View>
+          <If when={pair()}>{v=><View class="rounded-lg bg-white p-3">
+            <Text class="font-semibold text-[#102f3c]">同一标的与费用 · 限仓 / 限仓加退出</Text>
+            <Text class="text-sm text-[#637885]">{symbol()+"　"+v().cap.full.first+" 至 "+v().cap.full.last}</Text>
+            <Row label="策略收益" value={pct(v().cap.full.total_return)+" / "+pct(v().exit.full.total_return)}/>
+            <Row label="最大回撤" value={pct(v().cap.full.drawdown)+" / "+pct(v().exit.full.drawdown)}/>
+            <Row label="后 30% 收益" value={pct(v().cap.test?.total_return)+" / "+pct(v().exit.test?.total_return)}/>
+            <Row label="成本提高后收益" value={pct(v().cap.higher_cost.total_return)+" / "+pct(v().exit.higher_cost.total_return)}/>
+            <Row label="退出信号日" value={v().exit.full.exit_signal??"未触发"}/>
+            <Text class="text-xs text-[#637885]">对比不会改写下方草案或开启模拟。</Text>
+          </View>}</If>
           <Text class="text-xs text-[#637885]">仅生成可编辑草案。保存新限额后请重新生成，已审核模拟保持原规则。</Text>
         </View>
         <Field label="中文策略条件" value={phrase()} edit={v=>change(phrase.set,v)}/>
