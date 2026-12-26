@@ -165,7 +165,8 @@ jobs:
       - name: Run identical release workloads and check results
         run: |
           set -euo pipefail
-          export CARGO_TARGET_DIR="$PWD/target"
+          # Separate build directories prevent reuse of same-version local crates across checkouts.
+          if [ -d target ]; then cp -a target baseline/target; fi
           # Only adapt the previous bridge names and the absence of caches.
           sed '/^fn invalidate(/,/^}/c\fn invalidate(_: \&mut State) {}' crates/scheduler/src/perf.rs > baseline/crates/scheduler/src/perf.rs
           cat >> baseline/crates/scheduler/src/lib.rs <<'RS'
@@ -177,10 +178,13 @@ jobs:
               fn strategy_json(&self, real:bool, raw:&str) -> String { self.strategy(real,raw).to_string() }
           }
           RS
-          for tree in baseline .; do
-            PERF_OUTPUT="$RUNNER_TEMP/$tree.json" cargo +stable test --release --locked --manifest-path "$tree/Cargo.toml" -p enhance-scheduler --lib perf::desktop_workloads -- --ignored --exact
+          for revision in baseline current; do
+            tree=.
+            if [ "$revision" = baseline ]; then tree=baseline; fi
+            cargo +stable clean --release --manifest-path "$tree/Cargo.toml" -p enhance-scheduler -p enhance-engine -p strategy-engine
+            PERF_OUTPUT="$RUNNER_TEMP/$revision.json" cargo +stable test --release --locked --manifest-path "$tree/Cargo.toml" -p enhance-scheduler --lib perf::desktop_workloads -- --ignored --exact
           done
-          python3 ci/performance.py "$RUNNER_TEMP/baseline.json" "$RUNNER_TEMP/..json"
+          python3 ci/performance.py "$RUNNER_TEMP/baseline.json" "$RUNNER_TEMP/current.json"
 
   desktop:
     name: ${{ matrix.task }} · ${{ matrix.target }}

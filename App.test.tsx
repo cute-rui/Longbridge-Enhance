@@ -135,3 +135,27 @@ test("preserves the observed frame when revisiting a recorded decision", async (
   expect(app.texts()).toContain("收益归因");
   expect(app.texts()).toContain("应用日期");
 });
+
+test("shares local limits with the briefing and creates review-only models", async () => {
+  const app = await open("./App.tsx", {width: 1280, height: 1500});
+  await app.press("查看与设置限额");
+  await app.press("设置个人限额与成分");
+  await app.type("label:回撤上限 %","5");
+  await app.type("label:直接持仓上限 %（可留空）","20");
+  await app.type("label:现金下限 %（可留空）","40");
+  await app.press("保存风险设置");
+  expect(app.texts()).toContain("现金缺口");
+  await app.press("今日简报");
+  expect(app.texts()).toContain("单项直接持仓超限");
+  await app.press("上日收盘");
+  expect(app.texts()).toContain("现金储备不足");
+  await app.press("策略实验室");
+  await app.press("限仓与现金储备");
+  await app.press("校验并回测");
+  expect(app.texts()).toContain("样本外最大回撤");
+  await app.press("限仓与回撤退出");
+  await app.press("校验并回测");
+  expect(app.texts()).toContain("策略 / 持有最大回撤");
+  await app.press("模拟账户");
+  expect(app.texts()).toContain("暂无模拟账户，请先审核回测结果。");
+});

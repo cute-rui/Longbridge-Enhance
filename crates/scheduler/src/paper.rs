@@ -12,6 +12,7 @@ use strategy_engine::{Config, Problem, Strategy, DRAFT};
 #[derive(Deserialize)]
 #[serde(tag = "op", deny_unknown_fields)]
 enum Request {
+    Model { exit:bool },
     Compose {
         phrase: String,
     },
@@ -32,7 +33,7 @@ enum Request {
     },
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub(super) struct Shadow {
     draft: String,
     pub(super) symbol: String,
@@ -65,7 +66,7 @@ fn project(run:&strategy_engine::Run)->Value {
     json!({"first":run.first,"last":run.last,"equity":line(&run.equity),"hold":line(&run.hold),
         "total_return":run.total_return,"hold_return":run.hold_return,"benchmark_return":run.benchmark_return,
         "drawdown":run.drawdown,"hold_drawdown":enhance_engine::risk::drawdown(&run.hold),
-        "cash":run.cash,"units":run.units,"pending":run.pending,
+        "cash":run.cash,"units":run.units,"exit_signal":run.exit_signal,"pending":run.pending,
         "fill_count":run.fills.len(),"fills":&run.fills[tail..]})
 }
 
@@ -77,6 +78,22 @@ fn summary(s:&strategy_engine::Study)->Value {
 }
 
 impl Notes {
+    fn model(&self, exit:bool)->Result<Value,Problem>{
+        let policy=self.policy.as_ref().ok_or(Problem::MissingLimits)?;
+        let (limit,reserve)=policy.limit.zip(policy.min_cash).ok_or(Problem::MissingLimits)?;
+        let cap=limit.min(1.-reserve);
+        let mut draft:Value=serde_json::from_str(DRAFT).map_err(|_|Problem::Schema)?;
+        draft["id"]=json!(if exit {"reserve_drawdown"}else{"reserve_cap"});
+        draft["name"]=json!(if exit {"限仓与回撤退出"}else{"限仓与现金储备"});
+        draft["indicators"]=json!({"price":{"op":"close","symbol":"$symbol"}});
+        draft["rules"]=json!([{"id":"reserve_cap","when":{"all":[{"gt":[{"ref":"price"},0]}]},
+            "then":{"action":"cap_weight","weight":cap}}]);
+        if exit{draft["risk"]["exit_drawdown"]=json!(policy.max_drawdown.ok_or(Problem::MissingLimits)?);}
+        let text=serde_json::to_string_pretty(&draft).map_err(|_|Problem::Schema)?;
+        Strategy::parse(&text)?;
+        Ok(json!({"draft":text}))
+    }
+
     pub(super) fn replace_bars(&mut self, symbol:String, bars:Vec<enhance_engine::market::Bar>) {
         self.simulations.clear();
         self.series.insert(symbol, bars);
@@ -115,6 +132,10 @@ impl Notes {
         let mut result = Vec::new();
         let mut updates = self.shadows.clone();
         for (id, s) in &mut updates {
+            if !s.active {
+                result.push(json!({"id":id,"symbol":s.symbol,"active":false}));
+                continue;
+            }
             let Ok(strategy) = Strategy::parse(&s.draft) else {
                 continue;
             };
@@ -123,10 +144,6 @@ impl Notes {
                     .push(json!({"id":id,"symbol":s.symbol,"active":s.active,"unavailable":true}));
                 continue;
             };
-            if !s.active {
-                result.push(json!({"id":id,"symbol":s.symbol,"active":false}));
-                continue;
-            }
             if let Ok(mut run) = prepared.paper(s.config, true, s.first, s.last) {
                 for fill in &mut run.fills {
                     if fill.rebuilt && !s.rebuilt.contains(&fill.fill_day) {
@@ -140,7 +157,7 @@ impl Notes {
                 result.push(json!({"id":id,"symbol":s.symbol,"active":true,"unavailable":true}));
             }
         }
-        if self.save_shadows(profile, updates).is_err() {
+        if updates!=self.shadows && self.save_shadows(profile, updates).is_err() {
             return json!({"error":"Storage"});
         }
         json!({"accounts":result})
@@ -166,6 +183,7 @@ impl Notes {
         r: Request,
     ) -> Result<Value, Problem> {
         match r {
+            Request::Model{exit}=>self.model(exit),
             Request::Compose { phrase } => Ok(json!({"draft":strategy_engine::compose(&phrase)?})),
             Request::Study {
                 draft,
@@ -285,6 +303,29 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn personal_models_remain_inactive_and_cache_keys_follow_inputs(){
+        let mut notes= Notes {series:demo::series(), ..Default::default()};
+        let frame=demo::shared_history().snapshots.last().unwrap();
+        assert_eq!(notes.model(false), Err(Problem::MissingLimits));
+        notes.policy=Some(serde_json::from_str(r#"{"limit":0.8,"min_cash":0.5,"max_drawdown":0.1}"#).unwrap());
+        let draft=notes.model(true).unwrap()["draft"].as_str().unwrap().to_owned();
+        let value:Value=serde_json::from_str(&draft).unwrap();
+        assert_eq!(value["rules"][0]["then"]["weight"],0.5);
+        assert_eq!(value["risk"]["exit_drawdown"],0.1);
+        assert_eq!(value["enabled"],false);
+        let study=|capital:u32|json!({"op":"Study","symbol":"DEMO.US","draft":draft,"config":{"capital":capital,
+            "initial_weight":1.,"commission_bps":2.,"slippage_bps":3.}}).to_string();
+        let key=study(10000);
+        let first=notes.reply(None,frame,&key).unwrap();
+        assert_eq!(notes.reply(None,frame,&key).unwrap(),first);
+        assert_ne!(notes.reply(None,frame,&study(20000)).unwrap(),first);
+        let mut bars=notes.series["DEMO.US"].clone();
+        bars.pop();
+        notes.replace_bars("DEMO.US".into(),bars);
+        assert_ne!(notes.reply(None,frame,&key).unwrap(),first);
+        assert!(notes.shadows.is_empty());
+    }
     #[test]
     fn approval_freezes_the_version_and_replays_only_new_sessions() {
         let mut notes = Notes {

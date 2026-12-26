@@ -6,7 +6,7 @@ import type { Overview } from "./model";
 
 type Run = {
   first:string;last:string;total_return:number;hold_return:number;benchmark_return:number|null;
-  drawdown:number;hold_drawdown:number|null;fill_count:number;pending:string|null;
+  drawdown:number;hold_drawdown:number|null;fill_count:number;pending:string|null;exit_signal:string|null;
   equity:number[];hold:number[];
   fills:{signal_day:string;fill_day:string;units:number;fee:number;price:number;rebuilt:boolean}[];
 };
@@ -22,6 +22,7 @@ const errors:Record<string,string>={
   UnknownInput:"引用了未知的指标或账户。", Duplicate:"标识重复。请为新策略使用新版本。",
   Cycle:"指标依赖成环。",Unsupported:"只支持持仓中的股票和普通 ETF。",
   InvalidCapital:"请核对本金、仓位和费用参数。", Storage:"本地存储不可用。",
+  MissingLimits:"请先在风险中心设置直接持仓上限和现金下限。回撤退出模型还需要回撤上限。",
   ReviewRequired:"需由本人审核后开启模拟。"
 };
 const pct=(n?:number|null)=>n==null?"暂无":(n*100).toFixed(2)+"%";
@@ -35,6 +36,7 @@ function Summary(props:{run:Run}){
     <Row label="策略收益 / 持有收益" value={pct(props.run.total_return)+" / "+pct(props.run.hold_return)}/>
     <Row label="NDX 收益" value={pct(props.run.benchmark_return)}/>
     <Row label="策略 / 持有最大回撤" value={pct(props.run.drawdown)+" / "+pct(props.run.hold_drawdown)}/>
+    <If when={props.run.exit_signal}><Row label="触发回撤退出的收盘日" value={props.run.exit_signal??""}/></If>
     <Row label="未执行信号" value={props.run.pending ?? "无"}/>
     <Row label="成交笔数" value={String(props.run.fill_count)}/>
     {props.run.fills.slice(-5).reverse().map(f=><View class="bg-[#f3f6f7] p-3 rounded-lg">
@@ -64,6 +66,12 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
   const review=signal(false);
   const clear=()=>{study.set(null);generated.set(false);error.set("");review.set(false);};
   const change=(setter:(v:string)=>void,v:string)=>{setter(v);clear();};
+  const loadModel=(exit:boolean)=>{
+    clear();
+    const reply=send({op:"Model",exit});
+    if(reply.draft){draft.set(reply.draft);generated.set(true);}
+    else error.set(errors[reply.error??"MissingLimits"]??errors.MissingLimits);
+  };
   const run=(op:string,id?:string)=>{
     const config={capital:Number(initial()),initial_weight:Number(fraction())/100,
       commission_bps:Number(commission()),slippage_bps:Number(slippage())};
@@ -109,6 +117,15 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
           clear();initial.set((snap.net/100).toFixed(2));fraction.set((100*value/snap.net).toFixed(6));
         }}/>
         <Text class="text-xs text-[#637885]">套用快照后，其余资产在模拟中按现金处理。多个版本可使用相同的起始设置。</Text>
+        <View class="rounded-lg bg-[#edf7f4] p-3 gap-2">
+          <Text class="font-semibold text-[#006356]">从个人限额生成模型</Text>
+          <Text class="text-sm text-[#42576a]">仅减仓。取直接持仓上限与扣除现金储备后比例的较小值。回撤退出按本轮单标的模拟净值从峰值计算，触线后下一开盘清仓，不再买回。跳空和成本可能使实际回撤超过上限。</Text>
+          <View class="flex-row gap-2 flex-wrap">
+            <Action label="限仓与现金储备" run={()=>loadModel(false)}/>
+            <Action label="限仓与回撤退出" run={()=>loadModel(true)}/>
+          </View>
+          <Text class="text-xs text-[#637885]">仅生成可编辑草案。保存新限额后请重新生成，已审核模拟保持原规则。</Text>
+        </View>
         <Field label="中文策略条件" value={phrase()} edit={v=>change(phrase.set,v)}/>
         <View class="flex-row gap-2">
           <Action label="生成模拟草案" active run={()=>{

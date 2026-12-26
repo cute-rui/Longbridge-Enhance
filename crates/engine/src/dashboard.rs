@@ -24,6 +24,14 @@ fn chart(history: &History, frames: &[Snapshot]) -> Option<(Vec<f64>, Vec<f64>)>
     Some((nav, index))
 }
 
+/// Peak-to-end and worst drawdowns use all observed points and exclude external cash flows.
+pub fn drawdowns(history:&History, start:usize, end:usize) -> Option<(f64,f64)> {
+    let values=nav(history,history.snapshots.get(start..=end)?)?;
+    if values.iter().any(|v| *v<=0.) {return None;}
+    let peak=values.iter().copied().reduce(f64::max)?;
+    Some((values.last()?/peak-1., risk::drawdown(&values)?))
+}
+
 fn nav(history: &History, frames: &[Snapshot]) -> Option<Vec<f64>> {
     let first = frames.first()?;
     let last = frames.last()?;

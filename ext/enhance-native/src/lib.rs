@@ -114,6 +114,11 @@ impl Workspace {
             .to_string()
     }
 
+    /// Execute the local policy against the requested snapshot.
+    pub fn checks(&self, real:bool,end:u32) -> String {
+        self.inner.checks(real,end).unwrap_or_default().to_string()
+    }
+
     /// Study a draft or explicitly operate a simulation. No real order interface exists.
     pub fn strategy(&self, real: bool, request: String) -> String {
         self.inner.strategy_json(real, &request)

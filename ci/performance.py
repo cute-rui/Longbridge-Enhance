@@ -31,10 +31,13 @@ def comparable(name, value):
         if len(value["accounts"]) != 3:
             raise SystemExit("Missing paper accounts")
         return [(row["id"], row["active"], run_summary(row["run"])) for row in value["accounts"]]
-    return {k: v for k, v in value.items() if k != "current_drawdown"}
+    return value
 
 
 def compare(before, after):
+    if ("rolling" not in before["study_cold"]["value"]["report"] or
+            "rolling_count" not in after["study_cold"]["value"]["report"]):
+        raise SystemExit("Unexpected baseline or candidate build")
     rows = ["| Request | v0.2.0 µs | Current µs | Speedup | Bytes before / after |",
             "|---|---:|---:|---:|---:|"]
     for name, old in before.items():

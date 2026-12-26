@@ -31,6 +31,7 @@ pub enum Problem {
     Unsupported,
     InvalidCapital,
     ReviewRequired,
+    MissingLimits,
 }
 
 type Result<T> = std::result::Result<T, Problem>;
@@ -63,7 +64,12 @@ struct Universe {
 }
 
 #[derive(Deserialize, Debug)]
+struct Risk {
+    exit_drawdown: Option<f64>,
+}
+#[derive(Deserialize, Debug)]
 struct Definition {
+    risk: Risk,
     id: String,
     version: String,
     universe: Universe,
@@ -251,6 +257,7 @@ impl Strategy {
             bars,
             signals,
             start: min - 1,
+            exit_drawdown:self.definition.risk.exit_drawdown,
             benchmark,
         })
     }

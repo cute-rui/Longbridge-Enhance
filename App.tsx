@@ -12,6 +12,7 @@ import { Strategy } from "./ui/strategy";
 import { Behavior } from "./ui/behavior";
 import { Calendar, type Timeline } from "./ui/calendar";
 import { Risk } from "./ui/risk";
+import { Guardrails } from "./ui/exposure";
 import { desktopUpdates, system, Updates } from "./ui/updates";
 import { Options } from "./ui/options";
 
@@ -306,6 +307,7 @@ function App() {
               </If>
               <Text class="text-xs text-[#748990]">期初归一为 100，按期末入出金调整组合收益</Text>
             </View>
+            <Guardrails real={local()} session={session} data={data()} open={()=>page.set("风险中心")}/>
             <View class="bg-white rounded-xl p-5">
               <Text class="font-semibold text-[#102f3c] mb-2">风险变化</Text>
               <Row label="期权合约种类" value={data().initial.options+"  →  "+data().options}/>

@@ -25,6 +25,7 @@ export function Risk(props:{data:Overview;session:Workspace;real:boolean}) {
   });
 
   return <View class="gap-4">
+    <Exposure data={props.data} session={props.session} real={props.real}/>
     <View class="bg-white rounded-xl p-5 gap-2">
       <Text class="text-lg font-semibold text-[#102f3c]">持仓集中度</Text>
       <Row label="可估值标的" value={mix().marked+" / "+mix().total}/>
@@ -65,7 +66,6 @@ export function Risk(props:{data:Overview;session:Workspace;real:boolean}) {
         </View>}</If>
       </If>
     </View>
-    <Exposure data={props.data} session={props.session} real={props.real}/>
     <View class="bg-white rounded-xl p-5">
       <Text class="text-lg font-semibold text-[#102f3c] mb-2">区间表现</Text>
       <Row label="时间加权收益" value={pct(props.data.twr)}/>

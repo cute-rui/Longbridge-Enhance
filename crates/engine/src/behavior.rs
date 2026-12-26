@@ -219,7 +219,7 @@ pub fn review(h: &History, audit: &Audit, series: &Series) -> Option<Value> {
         json!({"audit":audit,"actual":b.net,"currency":b.currency,"baseline":baseline,"difference":difference,
         "advantage":baseline.map(|v|i128::from(b.net)-v),"fees":report.as_ref().map(|r|r.fees),
         "unresolved":unresolved,"weekly":weekly,"turnover":turnover,"matched":n,
-        "mean_days":mean(&durations),"median_days":median,"win":(n>0).then(||wins.len() as f64/n as f64),
+        "mean_days":mean(&durations),"median_days":median,"win":(n>0).then_some(wins.len() as f64/n as f64),
         "expectation":mean(&returns),"payoff":ratio,"after_add":mean(&add),"after_sale":mean(&sold),
         "chase":chase,"panic":panic,"after_loss":after_loss,"periods":timed,
         "premium":premium,"option_profit":option_profit}),

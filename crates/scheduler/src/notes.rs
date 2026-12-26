@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Notes {
     pub(super) study: Option<Value>,
+    pub(super) checks: super::cache::Cache<usize,Value>,
     pub(super) simulations: super::cache::Simulations,
     pub(super) option_case: Option<Value>,
     pub(super) policy: Option<super::exposure::Policy>,
@@ -26,6 +27,7 @@ pub(super) struct Notes {
 impl Notes {
     pub(super) fn load(db: &Vault, profile: &str) -> Result<Self, VaultError> {
         Ok(Self {
+            checks: Default::default(),
             simulations: Default::default(),
             study: db.get(profile, "strategies", "last-study")?,
             option_case: db.get(profile, "quotes", "case")?,

@@ -4,12 +4,13 @@ use enhance_engine::risk::drawdown;
 
 pub struct Prepared<'a> {
     pub(super) bars: &'a [Bar],
+    pub(super) exit_drawdown:Option<f64>,
     pub(super) signals: Vec<Option<(String, Target)>>,
     pub(super) start: usize,
     pub(super) benchmark: Option<Vec<f64>>,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub capital: f64,
@@ -54,6 +55,7 @@ pub struct Run {
     pub cash: f64,
     pub units: f64,
     pub pending: Option<String>,
+    pub exit_signal: Option<NaiveDate>,
 }
 
 #[derive(Debug, Serialize)]
@@ -149,6 +151,8 @@ impl Prepared<'_> {
         let mut equity = Vec::with_capacity(bars.len());
         let mut hold = Vec::with_capacity(bars.len());
         let mut fills = Vec::new();
+        let mut peak=config.capital;
+        let mut exit_signal=None;
         let mut pending: Option<(String, f64, NaiveDate)> = None;
         for (day, b) in bars.iter().enumerate() {
             if let Some((rule, quantity, signal_day)) = pending.take() {
@@ -179,7 +183,14 @@ impl Prepared<'_> {
             }
             equity.push(net);
             hold.push(original.1 + original.0 * b.close);
-            if let Some((id, target)) = &self.signals[day + start] {
+            peak=peak.max(net);
+            if self.exit_drawdown.is_some_and(|level| net<=peak*(1.-level)) {
+                exit_signal.get_or_insert(b.day);
+            }
+            // Once triggered at a close, flatten at the following open and stay in cash.
+            if exit_signal.is_some(){
+                if units>1e-9 {pending=Some(("drawdown_exit".into(),-units,b.day));}
+            } else if let Some((id, target)) = &self.signals[day + start] {
                 let delta = net * target.weight * scale / b.close - units;
                 if delta.abs() > 1e-9 && (target.action == "target_weight" || delta < 0.) {
                     pending = Some((id.clone(), delta, b.day));
@@ -207,6 +218,7 @@ impl Prepared<'_> {
             index,
             fills,
             pending: pending.map(|p| p.0),
+            exit_signal,
         })
     }
 }
