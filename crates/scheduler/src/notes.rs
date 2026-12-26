@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Notes {
     pub(super) study: Option<Value>,
+    pub(super) simulations: super::cache::Simulations,
     pub(super) option_case: Option<Value>,
     pub(super) policy: Option<super::exposure::Policy>,
     pub(super) audit: Option<enhance_engine::behavior::Audit>,
@@ -25,6 +26,7 @@ pub(super) struct Notes {
 impl Notes {
     pub(super) fn load(db: &Vault, profile: &str) -> Result<Self, VaultError> {
         Ok(Self {
+            simulations: Default::default(),
             study: db.get(profile, "strategies", "last-study")?,
             option_case: db.get(profile, "quotes", "case")?,
             policy: db.get(profile, "risk", "limits")?,
@@ -97,7 +99,7 @@ impl Desktop {
             if s.sandbox.series.is_empty() {
                 s.sandbox.series = demo::series();
             }
-            s.sandbox.dispatch(None, &demo::history(), raw)
+            s.sandbox.dispatch(None, demo::shared_history(), raw)
         }
     }
 
@@ -126,7 +128,7 @@ impl Desktop {
                 .and_then(|v| v.parse::<f64>().ok());
             analyze(state.notes.series.get(symbol)?, value)
         } else {
-            analyze(demo::series().get(symbol)?, None)
+            analyze(demo::shared_series().get(symbol)?, None)
         }
     }
 
@@ -135,7 +137,7 @@ impl Desktop {
             let state = self.state.lock().ok()?;
             state.notes.series.get(symbol).map(|v| json!(v))
         } else {
-            demo::series().get(symbol).map(|v| json!(v))
+            demo::shared_series().get(symbol).map(|v| json!(v))
         }
     }
 }

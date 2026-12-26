@@ -189,10 +189,9 @@ impl Strategy {
                 {
                     return Err(Problem::History);
                 }
-                let index: BTreeMap<_, _> = data.iter().map(|b| (b.day, b)).collect();
-                bars.iter()
-                    .map(|b| {
-                        let row = index.get(&b.day).ok_or(Problem::History)?;
+                aligned(bars, data)
+                    .map(|entry| {
+                        let row = entry.ok_or(Problem::History)?;
                         Ok(Some(match node.op.as_str() {
                             "close" => row.close,
                             "open" => row.open,
@@ -243,9 +242,9 @@ impl Strategy {
             }
         }
         let benchmark = series.get(".NDX.US").and_then(|data| {
-            let index: BTreeMap<_, _> = data.iter().map(|b| (b.day, b.close)).collect();
-            bars.iter()
-                .map(|b| index.get(&b.day).copied())
+            if data.windows(2).any(|p|p[0].day>=p[1].day) || data.iter().any(|b| !b.valid()) {return None;}
+            aligned(bars,data)
+                .map(|row|row.map(|b|b.close))
                 .collect::<Option<Vec<_>>>()
         });
         Ok(Prepared {
@@ -255,6 +254,15 @@ impl Strategy {
             benchmark,
         })
     }
+}
+
+// Both series are strictly chronological. Never carry yesterday's value across a gap.
+fn aligned<'a>(days:&'a [Bar], source:&'a [Bar]) -> impl Iterator<Item=Option<&'a Bar>> + 'a {
+    let mut rows=source.iter().peekable();
+    days.iter().map(move |bar| {
+        while rows.next_if(|v| v.day < bar.day).is_some() {}
+        rows.next_if(|v|v.day==bar.day)
+    })
 }
 
 fn rolling(values: &[Option<f64>], period: usize, op: &str) -> Result<Vec<Option<f64>>> {

@@ -24,7 +24,8 @@ function App() {
   let decisionDraft="";
   const ticker = signal(".NDX.US");
   const session = new Workspace();
-  const health = signal<Health>(JSON.parse(session.status()));
+  let lastStatus = session.status();
+  const health = signal<Health>(JSON.parse(lastStatus));
   const local = signal(false);
   const data = signal(overview());
   const events = signal<Timeline>(JSON.parse(session.timeline(false,"")));
@@ -102,12 +103,20 @@ function App() {
   let selected = false;
   let polls = 0;
   const poll = setInterval(() => {
-    const next: Health = JSON.parse(session.status());
+    const raw = session.poll();
+    if(!raw) return;
+    const updateEvents = ++polls % 10 === 0;
+    if(raw===lastStatus && (selected || !health().count)){
+      if(updateEvents) updateCalendar();
+      return;
+    }
+    lastStatus = raw;
+    const next: Health = JSON.parse(raw);
     const changed = next.revision !== health().revision;
     const switched = next.workspace !== health().workspace;
     health.set(next);
     if(switched && local()) {source(next.count>0);selected=next.count>0;return;}
-    if(changed || ++polls % 10 === 0) updateCalendar();
+    if(changed || updateEvents) updateCalendar();
     if (next.count && !selected) {
       selected = true;
       source(true);

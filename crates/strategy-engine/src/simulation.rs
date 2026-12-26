@@ -146,8 +146,8 @@ impl Prepared<'_> {
         let original = (units, cash);
         let fee_rate = config.commission_bps / 10000.;
         let slip = config.slippage_bps / 10000.;
-        let mut equity = Vec::new();
-        let mut hold = Vec::new();
+        let mut equity = Vec::with_capacity(bars.len());
+        let mut hold = Vec::with_capacity(bars.len());
         let mut fills = Vec::new();
         let mut pending: Option<(String, f64, NaiveDate)> = None;
         for (day, b) in bars.iter().enumerate() {

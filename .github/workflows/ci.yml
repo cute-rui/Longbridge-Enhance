@@ -142,6 +142,46 @@ jobs:
           path: target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  performance:
+    name: Compare native requests with v0.2.0
+    needs: privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: edbdfd5edbce1346ca18d8d8fad06d4e8b4097ee
+          path: baseline
+      - name: Install system libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y libdbus-1-dev
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: core-ubuntu-24.04-
+      - name: Run identical release workloads and check results
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$PWD/target"
+          # Only adapt the previous bridge names and the absence of caches.
+          sed '/^fn invalidate(/,/^}/c\fn invalidate(_: \&mut State) {}' crates/scheduler/src/perf.rs > baseline/crates/scheduler/src/perf.rs
+          cat >> baseline/crates/scheduler/src/lib.rs <<'RS'
+
+          #[cfg(test)]
+          mod perf;
+          impl Desktop {
+              fn overview_json(&self, from:i32, to:i32) -> Option<String> { self.view(from,to).map(|v|v.to_string()) }
+              fn strategy_json(&self, real:bool, raw:&str) -> String { self.strategy(real,raw).to_string() }
+          }
+          RS
+          for tree in baseline .; do
+            PERF_OUTPUT="$RUNNER_TEMP/$tree.json" cargo +stable test --release --locked --manifest-path "$tree/Cargo.toml" -p enhance-scheduler --lib perf::desktop_workloads -- --ignored --exact
+          done
+          python3 ci/performance.py "$RUNNER_TEMP/baseline.json" "$RUNNER_TEMP/..json"
+
   desktop:
     name: ${{ matrix.task }} · ${{ matrix.target }}
     needs: privacy

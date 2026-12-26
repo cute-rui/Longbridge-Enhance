@@ -1,5 +1,17 @@
 //! Isolated synthetic history. Never merge this stream with connected data.
 use crate::ledger::*;
+use std::sync::OnceLock;
+
+/// Shared fixtures are immutable. Editable workspaces own separate data.
+pub fn shared_history() -> &'static History {
+    static SAMPLE: OnceLock<History> = OnceLock::new();
+    SAMPLE.get_or_init(history)
+}
+
+pub fn shared_series() -> &'static crate::market::Series {
+    static SAMPLE: OnceLock<crate::market::Series> = OnceLock::new();
+    SAMPLE.get_or_init(series)
+}
 
 pub fn history() -> History {
     let prices = [

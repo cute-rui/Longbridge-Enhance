@@ -55,7 +55,62 @@ fn subject(frame: &Snapshot, symbol: &str) -> Result<Kind, Problem> {
         .ok_or(Problem::Unsupported)
 }
 
+// All statistics and comparisons use complete runs. Bound only the desktop projection.
+fn project(run:&strategy_engine::Run)->Value {
+    let tail=run.fills.len().saturating_sub(5);
+    let line=|values:&[f64]|->Vec<f64>{
+        if values.len()<=1024 {return values.to_vec();}
+        (0..1024).map(|i|values[i*(values.len()-1)/1023]).collect()
+    };
+    json!({"first":run.first,"last":run.last,"equity":line(&run.equity),"hold":line(&run.hold),
+        "total_return":run.total_return,"hold_return":run.hold_return,"benchmark_return":run.benchmark_return,
+        "drawdown":run.drawdown,"hold_drawdown":enhance_engine::risk::drawdown(&run.hold),
+        "cash":run.cash,"units":run.units,"pending":run.pending,
+        "fill_count":run.fills.len(),"fills":&run.fills[tail..]})
+}
+
+fn summary(s:&strategy_engine::Study)->Value {
+    let stats=|r:&strategy_engine::Run|json!({"total_return":r.total_return,"drawdown":r.drawdown});
+    json!({"full":project(&s.full),"train":s.train.as_ref().map(stats),"test":s.test.as_ref().map(stats),
+        "rolling_count":s.rolling.len(),"worst_window":s.rolling.iter().map(|r|r.total_return).reduce(f64::min),
+        "higher_cost":stats(&s.higher_cost),"higher_slippage":stats(&s.higher_slippage),"smaller_target":stats(&s.smaller_target)})
+}
+
 impl Notes {
+    pub(super) fn replace_bars(&mut self, symbol:String, bars:Vec<enhance_engine::market::Bar>) {
+        self.simulations.clear();
+        self.series.insert(symbol, bars);
+    }
+
+    fn save_study(&mut self, profile: Option<&str>, saved: Value) -> Result<(),Problem> {
+        if self.study.as_ref() == Some(&saved) {return Ok(());}
+        if let Some(profile) = profile {
+            self.db.as_ref().ok_or(Problem::History)?
+                .put(profile,"strategies","last-study",&saved)
+                .map_err(|_|Problem::History)?;
+        }
+        self.study=Some(saved);
+        Ok(())
+    }
+
+    fn reply(&mut self, profile:Option<&str>, frame:&Snapshot, raw:&str) -> Result<String,Problem> {
+        let key=(frame.at,raw.to_string());
+        if let Some((response,saved))=self.simulations.get(&key) {
+            if let Some(study)=saved {self.save_study(profile,study)?;}
+            return Ok(response);
+        }
+        let request=serde_json::from_str(raw).map_err(|_|Problem::Schema)?;
+        let study=matches!(request,Request::Study{..});
+        let reusable=study || matches!(request,Request::List);
+        let value=self.request(profile,frame,request)?;
+        let result=value.to_string();
+        if reusable && value.get("error").is_none() && result.len()<=512*1024 {
+            let saved=if study {self.study.clone()} else {None};
+            self.simulations.insert(key,(result.clone(),saved));
+        }
+        Ok(result)
+    }
+
     pub(super) fn advance(&mut self, profile: Option<&str>) -> Value {
         let mut result = Vec::new();
         let mut updates = self.shadows.clone();
@@ -80,7 +135,7 @@ impl Notes {
                     fill.rebuilt = s.rebuilt.contains(&fill.fill_day);
                 }
                 s.last = run.last;
-                result.push(json!({"id":id,"symbol":s.symbol,"active":true,"run":run}));
+                result.push(json!({"id":id,"symbol":s.symbol,"active":true,"run":project(&run)}));
             } else {
                 result.push(json!({"id":id,"symbol":s.symbol,"active":true,"unavailable":true}));
             }
@@ -99,6 +154,7 @@ impl Notes {
                 .put(profile, "strategies", "paper", &shadows)
                 .map_err(|_| Problem::History)?;
         }
+        self.simulations.clear();
         self.shadows = shadows;
         Ok(())
     }
@@ -149,15 +205,8 @@ impl Notes {
                 let saved = json!({"at":frame.at,"summary":{"total_return":report.full.total_return,"hold_return":report.full.hold_return,"drawdown":report.full.drawdown},
                     "draft":serde_json::from_str::<Value>(&draft).map_err(|_|Problem::Schema)?,
                     "comparisons":comparisons,"pending":report.full.pending,"dates":[report.full.first,report.full.last]});
-                if let Some(profile) = profile {
-                    self.db
-                        .as_ref()
-                        .ok_or(Problem::History)?
-                        .put(profile, "strategies", "last-study", &saved)
-                        .map_err(|_| Problem::History)?;
-                }
-                self.study = Some(saved);
-                Ok(json!({"report":report,"version":strategy.version(),"comparisons":comparisons}))
+                self.save_study(profile,saved)?;
+                Ok(json!({"report":summary(&report),"version":strategy.version(),"comparisons":comparisons}))
             }
             Request::Approve {
                 draft,
@@ -206,23 +255,20 @@ impl Notes {
 }
 
 impl Desktop {
-    pub fn strategy(&self, real: bool, raw: &str) -> Value {
+    pub fn strategy_json(&self, real: bool, raw: &str) -> String {
         if raw.is_empty() {
-            return json!({"draft":DRAFT});
+            return json!({"draft":DRAFT}).to_string();
         }
         if raw.len() > 96 * 1024 {
-            return json!({"error":"Schema"});
+            return json!({"error":"Schema"}).to_string();
         }
-        let Ok(request) = serde_json::from_str(raw) else {
-            return json!({"error":"Schema"});
-        };
         let Ok(mut state) = self.state.lock() else {
-            return json!({"error":"Storage"});
+            return json!({"error":"Storage"}).to_string();
         };
         let s = &mut *state;
         let result = if real {
             match (s.profile.as_deref(), s.account.snapshots.last()) {
-                (Some(profile), Some(frame)) => s.notes.request(Some(profile), frame, request),
+                (Some(profile), Some(frame)) => s.notes.reply(Some(profile), frame, raw),
                 _ => Err(Problem::History),
             }
         } else {
@@ -230,9 +276,9 @@ impl Desktop {
                 s.sandbox.series = demo::series();
             }
             s.sandbox
-                .request(None, demo::history().snapshots.last().unwrap(), request)
+                .reply(None, demo::shared_history().snapshots.last().unwrap(), raw)
         };
-        result.unwrap_or_else(|problem| json!({"error":problem}))
+        result.unwrap_or_else(|problem| json!({"error":problem}).to_string())
     }
 }
 

@@ -65,7 +65,7 @@ impl Desk {
 
     /// Inclusive range of stored frames, or a preset when the index is negative.
     pub fn overview(start: i32, end: i32) -> String {
-        select(&demo::history(), start, end)
+        select(demo::shared_history(), start, end)
             .unwrap_or_default()
             .to_string()
     }
@@ -91,9 +91,14 @@ impl Workspace {
         self.inner.status().to_string()
     }
 
+    /// Skip this tick if a database update owns the workspace.
+    pub fn poll(&self) -> String {
+        self.inner.poll().map(|v|v.to_string()).unwrap_or_default()
+    }
+
     /// Read a local snapshot range. This never substitutes synthetic records.
     pub fn overview(&self, from: i32, to: i32) -> String {
-        self.inner.view(from, to).unwrap_or_default().to_string()
+        self.inner.overview_json(from, to).unwrap_or_else(||"null".into())
     }
 
     /// Resolve an inclusive UTC date window to snapshot indices.
@@ -111,7 +116,7 @@ impl Workspace {
 
     /// Study a draft or explicitly operate a simulation. No real order interface exists.
     pub fn strategy(&self, real: bool, request: String) -> String {
-        self.inner.strategy(real, &request).to_string()
+        self.inner.strategy_json(real, &request)
     }
 
     /// Apply an explicit local journal edit or read the current version.

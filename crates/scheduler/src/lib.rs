@@ -1,9 +1,12 @@
 #![forbid(unsafe_code)]
 //! Each desktop session owns a cancellable Tokio loop. Never run a process on the UI thread.
 mod assistant;
+mod cache;
 mod exposure;
 mod notes;
 mod paper;
+#[cfg(test)]
+mod perf;
 mod timeline;
 use chrono::Utc;
 use codex_adapter::CodexManager;
@@ -24,6 +27,7 @@ use tokio::{
 #[derive(Default)]
 struct State {
     account: History,
+    views: cache::Views,
     assistant: assistant::Assistant,
     notes: notes::Notes,
     sandbox: notes::Notes,
@@ -61,6 +65,7 @@ impl State {
         history.last_close = notes.schedule.close(&history);
         self.notes = notes;
         self.marks = marks;
+        self.views.clear();
         self.account = history;
         self.profile = Some(profile.into());
         self.revision = self.revision.wrapping_add(1);
@@ -84,6 +89,7 @@ impl State {
         self.account
             .append(update.snapshot)
             .map_err(|_| VaultError::Conflict)?;
+        self.views.clear();
         match update.flows {
             Some(entries) => self
                 .account
@@ -178,6 +184,12 @@ impl Desktop {
         let Ok(s) = self.state.lock() else {
             return json!({"state":"offline","count":0});
         };
+        Self::health(&s)
+    }
+    pub fn poll(&self) -> Option<Value> {
+        Some(Self::health(&*self.state.try_lock().ok()?))
+    }
+    fn health(s: &State) -> Value {
         json!({"workspace":s.workspace,"analysis":s.assistant.status(),"state":s.status,"count":s.account.snapshots.len(),"codex":s.codex,
             "streaming":s.streaming,"options":s.option_quotes,"asOf":s.account.snapshots.last().map(|v|v.at),
             "marks":s.marks,"watchlist":s.watchlist,"revision":s.revision,"backup":s.backed_up,"copies":s.copies,"recovery":s.recovery,"gaps":s.account.missing_book_at.len()})
@@ -186,27 +198,17 @@ impl Desktop {
         if real {
             dashboard::indices(&self.state.lock().ok()?.account, from, to)
         } else {
-            dashboard::indices(&enhance_engine::demo::history(), from, to)
+            dashboard::indices(enhance_engine::demo::shared_history(), from, to)
         }
     }
-    pub fn view(&self, from: i32, to: i32) -> Option<Value> {
-        let s = self.state.lock().ok()?;
-        let mut view = select(&s.account, from, to)?;
-        let at = view["snapshot"]["at"].as_i64()?;
-        if let Some(db) = &s.notes.db {
-            view["tape"] = db
-                .get::<Value>(s.profile.as_ref()?, "contracts", &at.to_string())
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-        }
-        Some(view)
+    pub fn overview_json(&self, from: i32, to: i32) -> Option<String> {
+        self.state.lock().ok()?.render(from, to)
     }
 }
 
 pub fn select(h: &History, from: i32, to: i32) -> Option<Value> {
     let last = h.snapshots.len().checked_sub(1)?;
-    let find = |at| h.snapshots.iter().position(|v| Some(v.at) == at);
+    let find = |at: Option<i64>| h.snapshots.binary_search_by_key(&at?, |v| v.at).ok();
     let start = match from {
         -1 => find(h.last_visit).unwrap_or(0),
         -2 => find(h.last_close)?,
@@ -401,9 +403,11 @@ async fn online(
                     let mut s=state.lock().map_err(|_|FeedError::Offline)?;
                     let old=if corrected{&[][..]}else{s.notes.series.get(&name).map(Vec::as_slice).unwrap_or_default()};
                     if let Some(merged)=enhance_engine::market::merge(old,&rows){
-                        s.notes.series.insert(name,merged);
+                        if s.notes.series.get(&name) != Some(&merged) {
+                            s.notes.replace_bars(name,merged);
+                            db.put(&profile,"market","daily",&s.notes.series).map_err(|_|FeedError::Contract)?;
+                        }
                         if requests.is_empty() && !s.notes.shadows.is_empty(){s.notes.advance(Some(&profile));}
-                        db.put(&profile,"market","daily",&s.notes.series).map_err(|_|FeedError::Contract)?;
                     }
                 }
             }

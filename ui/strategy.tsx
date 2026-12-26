@@ -6,11 +6,12 @@ import type { Overview } from "./model";
 
 type Run = {
   first:string;last:string;total_return:number;hold_return:number;benchmark_return:number|null;
-  drawdown:number;cash:number;units:number;pending:string|null;
-  equity:number[];hold:number[];index:number[]|null;
+  drawdown:number;hold_drawdown:number|null;fill_count:number;pending:string|null;
+  equity:number[];hold:number[];
   fills:{signal_day:string;fill_day:string;units:number;fee:number;price:number;rebuilt:boolean}[];
 };
-type Study={full:Run;train:Run|null;test:Run|null;rolling:Run[];higher_cost:Run;higher_slippage:Run;smaller_target:Run};
+type Stats={total_return:number;drawdown:number};
+type Study={full:Run;train:Stats|null;test:Stats|null;rolling_count:number;worst_window:number|null;higher_cost:Stats;higher_slippage:Stats;smaller_target:Stats};
 type Account={id:string;symbol:string;active:boolean;unavailable?:boolean;run?:Run};
 type Comparison={id:string;lift:number;drawdown:number;changed:string[]};
 type Reply={error?:string;comparisons?:Comparison[]; accounts?:Account[];report?:Study; version?:string[];draft?:string};
@@ -33,9 +34,9 @@ function Summary(props:{run:Run}){
     </If>
     <Row label="策略收益 / 持有收益" value={pct(props.run.total_return)+" / "+pct(props.run.hold_return)}/>
     <Row label="NDX 收益" value={pct(props.run.benchmark_return)}/>
-    <Row label="策略最大回撤" value={pct(props.run.drawdown)}/>
+    <Row label="策略 / 持有最大回撤" value={pct(props.run.drawdown)+" / "+pct(props.run.hold_drawdown)}/>
     <Row label="未执行信号" value={props.run.pending ?? "无"}/>
-    <Row label="成交笔数" value={String(props.run.fills.length)}/>
+    <Row label="成交笔数" value={String(props.run.fill_count)}/>
     {props.run.fills.slice(-5).reverse().map(f=><View class="bg-[#f3f6f7] p-3 rounded-lg">
       <Text class="text-xs text-[#637885]">{f.signal_day+" 收盘 → "+f.fill_day+" 开盘"+(f.rebuilt?" · 离线补算":"")}</Text>
       <Text class="text-sm text-[#102f3c]">{f.units.toFixed(4)+" × "+f.price.toFixed(2)+"　费用 "+f.fee.toFixed(2)}</Text>
@@ -133,7 +134,8 @@ export function Strategy(props:{data:Overview; real:boolean; session:Workspace})
         <Summary run={result().full}/>
         <Text class="mt-3 font-semibold text-[#102f3c]">稳定性检查</Text>
         <Row label="前 70% / 后 30%" value={pct(result().train?.total_return)+" / "+pct(result().test?.total_return)}/>
-        <Row label="20 日滚动验证窗口数" value={String(result().rolling.length)}/>
+        <Row label="样本外最大回撤" value={pct(result().test?.drawdown)}/>
+        <Row label="20 日窗口数 / 最差收益" value={result().rolling_count+" / "+pct(result().worst_window)}/>
         <Row label="提高佣金后" value={pct(result().higher_cost.total_return)}/>
         <Row label="提高滑点后" value={pct(result().higher_slippage.total_return)}/>
         <Row label="目标权重缩小一成" value={pct(result().smaller_target.total_return)}/>
