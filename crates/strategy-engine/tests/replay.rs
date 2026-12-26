@@ -110,14 +110,20 @@ fn drawdown_only_exits_at_the_next_open_and_blocks_later_buys() {
 }
 
 #[test]
-fn disjunction_and_order_survive_bound_operands(){
-    let series=demo::series();
-    let mut d=draft();
-    let rules=&mut d["rules"];
-    rules[0]["when"]=json!({"any":[{"lte":[{"ref":"price"},0]},{"gte":[{"ref":"price"},{"ref":"price"}]}]});
-    let mut second=rules[0].clone();
-    second["id"]=json!("later");
+fn disjunction_and_order_survive_bound_operands() {
+    let series = demo::series();
+    let mut d = draft();
+    let rules = &mut d["rules"];
+    rules[0]["when"] =
+        json!({"any":[{"lte":[{"ref":"price"},0]},{"gte":[{"ref":"price"},{"ref":"price"}]}]});
+    let mut second = rules[0].clone();
+    second["id"] = json!("later");
     rules.as_array_mut().unwrap().push(second);
-    let run=Strategy::parse(&d.to_string()).unwrap().prepare(&series,"DEMO.US",Kind::Stock).unwrap().backtest(config()).unwrap();
-    assert_eq!(run.fills[0].rule,"reduce_exposure");
+    let run = Strategy::parse(&d.to_string())
+        .unwrap()
+        .prepare(&series, "DEMO.US", Kind::Stock)
+        .unwrap()
+        .backtest(config())
+        .unwrap();
+    assert_eq!(run.fills[0].rule, "reduce_exposure");
 }

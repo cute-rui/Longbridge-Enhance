@@ -48,6 +48,8 @@ fn local_mcp_can_only_replay_the_same_projection() {
         &dashboard::overview(&history, 0, 29).unwrap(),
     );
     data.attach("strategy.signals", json!({"never-export":12345}));
+    data.attach("strategy.draft", json!({"exit_drawdown":"never-export"}));
+    data.attach("risk.exposure", json!({"settings":"never-export"}));
     let mcp = data.mcp_projection().unwrap();
     assert_eq!(mcp, data.projection());
     assert!(!mcp.to_string().contains("never-export"));

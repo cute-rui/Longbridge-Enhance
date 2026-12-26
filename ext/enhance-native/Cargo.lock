@@ -522,7 +522,7 @@ dependencies = [
 
 [[package]]
 name = "codex-adapter"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "enhance-engine",
  "enhance-platform",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "enhance-native"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "enhance-engine",
  "enhance-scheduler",

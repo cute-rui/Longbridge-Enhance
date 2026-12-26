@@ -404,8 +404,13 @@ async fn online(
                     let old=if corrected{&[][..]}else{s.notes.series.get(&name).map(Vec::as_slice).unwrap_or_default()};
                     if let Some(merged)=enhance_engine::market::merge(old,&rows){
                         if s.notes.series.get(&name) != Some(&merged) {
-                            s.notes.replace_bars(name,merged);
-                            db.put(&profile,"market","daily",&s.notes.series).map_err(|_|FeedError::Contract)?;
+                            let previous=s.notes.series.remove(&name);
+                            s.notes.replace_bars(name.clone(),merged);
+                            if db.put(&profile,"market","daily",&s.notes.series).is_err() {
+                                s.notes.series.remove(&name);
+                                if let Some(bars)=previous {s.notes.replace_bars(name,bars);}
+                                return Err(FeedError::Contract);
+                            }
                         }
                         if requests.is_empty() && !s.notes.shadows.is_empty(){s.notes.advance(Some(&profile));}
                     }

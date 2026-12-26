@@ -306,7 +306,7 @@ jobs:
 
   rehearsal:
     name: Rehearse signed GitHub update
-    needs: [privacy, sources, rust, desktop, feed]
+    needs: [privacy, sources, rust, desktop, feed, performance]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

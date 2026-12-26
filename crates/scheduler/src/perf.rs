@@ -63,7 +63,7 @@ fn desktop_workloads() {
     };
     let reset = || invalidate(&mut desktop.state.lock().unwrap());
     let brief = || desktop.overview_json(-1, -1).unwrap();
-    let close = || desktop.overview_json(-2,-1).unwrap();
+    let close = || desktop.overview_json(-2, -1).unwrap();
     let ranges = || {
         let _ = black_box(desktop.overview_json(-2, -1).unwrap());
         desktop.overview_json(0, -1).unwrap()
@@ -71,7 +71,7 @@ fn desktop_workloads() {
     let mut results = json!({});
     results["brief_cold"] = measure(reset, brief, 1);
     results["brief_repeat"] = measure(|| {}, brief, 100);
-    results["close_cold"]=measure(reset,close,1);
+    results["close_cold"] = measure(reset, close, 1);
     results["ranges_cold"] = measure(reset, ranges, 1);
     results["ranges_repeat"] = measure(|| {}, ranges, 8);
     let query = |op: &str, draft: &str| {
@@ -82,11 +82,11 @@ fn desktop_workloads() {
         request.to_string()
     };
     for id in 1..=3 {
-        let mut draft:Value=serde_json::from_str(DRAFT).unwrap();
-        draft["version"]=json!(format!("1.0.{id}"));
-        draft["rules"][0]["then"]["weight"]=json!(0.05*id as f64);
-        draft["rules"][0]["when"]["all"][0]["gt"][1]=json!(20+id);
-        let draft=draft.to_string();
+        let mut draft: Value = serde_json::from_str(DRAFT).unwrap();
+        draft["version"] = json!(format!("1.0.{id}"));
+        draft["rules"][0]["then"]["weight"] = json!(0.05 * id as f64);
+        draft["rules"][0]["when"]["all"][0]["gt"][1] = json!(20 + id);
+        let draft = draft.to_string();
         let reply = desktop.strategy_json(false, &query("Approve", &draft));
         let value: Value = serde_json::from_str(&reply).unwrap();
         assert_eq!(value["accounts"].as_array().unwrap().len(), id);

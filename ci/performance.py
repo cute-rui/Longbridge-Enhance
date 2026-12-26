@@ -25,7 +25,9 @@ def comparable(name, value):
             raise SystemExit("Missing strategy comparisons")
         stats = [(report[k]["total_return"], report[k]["drawdown"]) for k in
                  ("train", "test", "higher_cost", "higher_slippage", "smaller_target")]
-        return (run_summary(report["full"]), stats, value["comparisons"],
+        worst = (min(r["total_return"] for r in report["rolling"]) if "rolling" in report
+                 else report["worst_window"])
+        return (run_summary(report["full"]), stats, value["comparisons"], worst,
                 report["rolling_count"] if "rolling_count" in report else len(report["rolling"]))
     if name.startswith("paper"):
         if len(value["accounts"]) != 3:
@@ -40,13 +42,19 @@ def compare(before, after):
         raise SystemExit("Unexpected baseline or candidate build")
     rows = ["| Request | v0.2.0 µs | Current µs | Speedup | Bytes before / after |",
             "|---|---:|---:|---:|---:|"]
+    misses = []
     for name, old in before.items():
         new = after[name]
         if comparable(name, old["value"]) != comparable(name, new["value"]):
             raise SystemExit(f"Result divergence for {name}")
         ratio = old["ns"] / new["ns"]
+        if name.endswith("_repeat") and ratio < 100:
+            misses.append(name)
         rows.append(f'| {name} | {old["ns"]/1000:.3f} | {new["ns"]/1000:.3f} | '
                     f'{ratio:.2f}× | {old["bytes"]} / {new["bytes"]} |')
+    if misses:
+        print("\n".join(rows))
+        raise SystemExit("Below 100x on repeated native requests: " + ", ".join(misses))
     return "\n".join(rows)
 
 
